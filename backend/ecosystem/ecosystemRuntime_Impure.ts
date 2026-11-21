@@ -131,6 +131,8 @@ export function createEcosystemRuntime(options: {
   authenticate: (request: Request, env: EcosystemEnv) => Promise<string | null>;
   query?: (env: EcosystemEnv) => Query;
   send?: typeof globalThis.fetch;
+  /** Server-owned Luth registry client. Cloud apps need only APP_URL, never database URLs. */
+  cloudRegistry?: { heartbeat: (env: EcosystemEnv) => Promise<void> };
 }) {
   const { appId } = options;
   const methods = new Map(Object.entries(options.capabilities));
@@ -172,7 +174,8 @@ export function createEcosystemRuntime(options: {
   let timer: ReturnType<typeof setInterval> | undefined;
 
   function heartbeat(env: EcosystemEnv, force = false): Promise<void> {
-    if (!env.APP_URL || !env.SYSTEM_DATABASE_URL) return Promise.resolve();
+    if (!env.APP_URL) return Promise.reject(new Error('APP_URL is required for registration.'));
+    if (!options.cloudRegistry && !env.SYSTEM_DATABASE_URL) return Promise.resolve();
     // The untouched scaffold default is reserved for local development.
     if (env.APP_URL === 'http://localhost:3000') return Promise.resolve();
     if (pending) return pending;
@@ -180,7 +183,14 @@ export function createEcosystemRuntime(options: {
       return Promise.resolve();
     }
     pending = Promise.resolve().then(async () => {
-      if (options.deploymentId) {
+      if (options.cloudRegistry) {
+        if (!options.deploymentId || !options.deploymentEnvironment) {
+          throw new Error('Cloud registry registration requires a persistent deployment ID and environment.');
+        }
+        // The authority independently verifies Luth ownership and origin challenge.
+        // Capability publication remains separately verified; never infer it from a heartbeat.
+        await options.cloudRegistry.heartbeat(env);
+      } else if (options.deploymentId) {
         await refreshDeploymentById(query(env), appId, options.deploymentId,
           deploymentOrigin(env.APP_URL), capabilities);
         if (capabilityDescriptors !== undefined) {
@@ -262,6 +272,9 @@ export function createEcosystemRuntime(options: {
   }
 
   function createClient(env: EcosystemEnv, userId: string | null): RemoteApps {
+    if (options.cloudRegistry) {
+      throw new Error('Verified cloud invocation requires the Luth/Kloks target authorization boundary.');
+    }
     async function invoke(app: string, capability: string, params: unknown) {
       const payload = JSON.stringify(params ?? null);
       if (new TextEncoder().encode(payload).byteLength > 64 * 1024) {
