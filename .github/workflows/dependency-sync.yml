@@ -142,6 +142,9 @@ jobs:
         run: |
           pnpm --dir scaffolds/vite install --lockfile-only --ignore-scripts --no-frozen-lockfile
           pnpm --dir scaffolds/vite install --frozen-lockfile --ignore-scripts
+      - name: Validate first-party guest source after scaffold dependency install
+        if: steps.updates.outputs.changed == 'true'
+        run: python3 -m pytest -q --import-mode=importlib tests/guest_mode_contract_validator.test.py
       - name: Build
         if: steps.updates.outputs.changed == 'true'
         run: pnpm run build
