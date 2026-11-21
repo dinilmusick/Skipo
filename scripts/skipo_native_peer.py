@@ -117,6 +117,13 @@ export class NativeUdpBeacon {
 }
 '''
 
+from skipo_native_capability import enhance_template
+
+# Byte-identical earlier native installations are upgradable without touching user code.
+LEGACY_TEMPLATE = TEMPLATE
+TEMPLATE = enhance_template(LEGACY_TEMPLATE)
+
+
 def run(argv: list[str] | None = None) -> int:
     parser = argparse.ArgumentParser(
         prog="skipo native-peer",
@@ -149,11 +156,31 @@ def run(argv: list[str] | None = None) -> int:
         return 2
 
     if path.exists():
-        if path.read_text(encoding="utf-8") != TEMPLATE:
+        if path.is_symlink() or not path.is_file():
+            report["error"] = "Unsafe native module path; refusing to overwrite user code."
+            print(json.dumps(report))
+            return 1
+        previous = path.read_text(encoding="utf-8")
+        if previous == LEGACY_TEMPLATE:
+            if args.action == "check":
+                report["error"] = "Canonical native peer adapter requires an upgrade."
+                print(json.dumps(report))
+                return 1
+            if args.plan:
+                report.update(ok=True, status="upgrade-planned")
+            else:
+                if path.read_text(encoding="utf-8") != LEGACY_TEMPLATE:
+                    report["error"] = "Native module changed during upgrade."
+                    print(json.dumps(report))
+                    return 1
+                path.write_text(TEMPLATE, encoding="utf-8")
+                report.update(ok=True, applied=True, status="upgraded")
+        elif previous != TEMPLATE:
             report["error"] = "Native module was modified; refusing to overwrite user code."
             print(json.dumps(report))
             return 1
-        report.update(ok=True, status="unchanged")
+        else:
+            report.update(ok=True, status="unchanged")
     elif args.action == "check":
         report.update(error="Native peer discovery is not installed.")
         print(json.dumps(report))
