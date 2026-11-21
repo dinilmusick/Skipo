@@ -49,10 +49,13 @@ jobs:
           git fetch --no-tags --depth=1 origin 10d29a881ca15ccca971c731c78a0d071b10644d
           git show FETCH_HEAD:db/reconciliation/20261119_skipo_normalized_schema.sql \
             > /tmp/skipo-registry-normalized.sql
+          git show FETCH_HEAD:db/reconciliation/20261118_canonical_neon_guardrails.sql \
+            > /tmp/skipo-registry-guardrails.sql
           git show FETCH_HEAD:db/reconciliation/20261119_registry_integrity.sql \
             > /tmp/skipo-registry-integrity.sql
           for file in \
             /tmp/skipo-registry-normalized.sql \
+            /tmp/skipo-registry-guardrails.sql \
             /tmp/skipo-registry-integrity.sql \
             db/reconciliation/20261121_depm_route_weights.sql
           do
