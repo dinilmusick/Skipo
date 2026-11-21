@@ -108,3 +108,45 @@ assert.equal(new NativeUdpBeacon({ appId:'docustack' }).getPeers().length, 0);
         cwd=ROOT, capture_output=True, text=True,
     )
     assert result.returncode == 0, result.stdout + result.stderr
+
+
+def test_native_udp_pairing_luth_grants_and_cloud_timeout_escalation(tmp_path):
+    """Real UDP sockets, pinned HTTPS, scoped grants and fail-closed negative fixtures."""
+    import os
+    import shutil
+
+    root = fixture_project(tmp_path)
+    installed, status = call(root)
+    assert installed.returncode == 0, status
+    staging = tmp_path / "native-secure-integration"
+    staging.mkdir()
+    shutil.copyfile(root / "native" / "peer" / "nodeBeacon.mjs", staging / "nodeBeacon.mjs")
+    shutil.copyfile(ROOT / "tests" / "native-capability.integration.mjs",
+                    staging / "native-capability.integration.mjs")
+    cert = staging / "localhost-cert.pem"
+    key = staging / "localhost-key.pem"
+    created = subprocess.run([
+        "openssl", "req", "-x509", "-newkey", "rsa:2048", "-nodes",
+        "-keyout", str(key), "-out", str(cert), "-days", "1",
+        "-subj", "/CN=localhost", "-addext", "subjectAltName=DNS:localhost",
+    ], capture_output=True, text=True, timeout=30)
+    assert created.returncode == 0, created.stderr
+    env = {**os.environ, "SKIPO_TLS_CERT": str(cert), "SKIPO_TLS_KEY": str(key)}
+    executed = subprocess.run(
+        ["node", "--test", str(staging / "native-capability.integration.mjs")],
+        cwd=ROOT, capture_output=True, text=True, env=env, timeout=45,
+    )
+    assert executed.returncode == 0, executed.stdout + executed.stderr
+    assert "# pass 8" in executed.stdout
+
+
+def test_native_capability_is_never_imported_into_fetch_or_serverless(tmp_path):
+    root = fixture_project(tmp_path)
+    before = (root / "src" / "app.ts").read_bytes()
+    result, status = call(root)
+    assert result.returncode == 0, status
+    peer = (root / "native" / "peer" / "nodeBeacon.mjs").read_text()
+    assert "node:https" in peer and "node:dgram" in peer
+    assert "NativeCapabilityHost" in peer and "invokeNativeCapability" in peer
+    assert (root / "src" / "app.ts").read_bytes() == before
+    assert "node:dgram" not in (root / "src" / "app.ts").read_text()
