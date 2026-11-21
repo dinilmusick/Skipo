@@ -1,0 +1,80 @@
+name: Skipo registry isolated SQL (disposable PostgreSQL)
+
+on:
+  pull_request:
+    paths:
+      - 'db/reconciliation/**'
+      - 'db/tests/010_ranked_registry_weights.test.sql'
+      - '.github/workflows/skipo-registry-isolated-sql.yml'
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+jobs:
+  registry-sql:
+    runs-on: ubuntu-latest
+    services:
+      postgres:
+        image: postgres:16
+        env:
+          POSTGRES_PASSWORD: isolated-only
+          POSTGRES_DB: postgres
+        ports:
+          - 5432:5432
+        options: >-
+          --health-cmd "pg_isready -U postgres"
+          --health-interval 10s
+          --health-timeout 5s
+          --health-retries 5
+    env:
+      PGHOST: localhost
+      PGPORT: '5432'
+      PGUSER: postgres
+      PGPASSWORD: isolated-only
+      PGDATABASE: postgres
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          ref: ${{ github.event.pull_request.head.sha || github.sha }}
+          persist-credentials: false
+      - name: Assert exact-head source and isolate
+        run: |
+          test "$(git rev-parse HEAD)" = "${{ github.event.pull_request.head.sha || github.sha }}"
+          test "$PGHOST" = localhost
+          test "$PGDATABASE" = postgres
+          psql --version
+      - name: Set up canonical app catalog fixture
+        run: |
+          psql -X -v ON_ERROR_STOP=1 <<'SQL'
+          CREATE TABLE public."ultrst-apps" (
+            id text PRIMARY KEY, app_id text NOT NULL UNIQUE,
+            name text NOT NULL, status text NOT NULL, ecosystem_id text NOT NULL
+          );
+          SQL
+      - name: Apply normalized source and #209 hardening in disposable database
+        run: |
+          set -euo pipefail
+          psql -X -v ON_ERROR_STOP=1 -f db/reconciliation/20261119_skipo_normalized_schema.sql
+          psql -X -v ON_ERROR_STOP=1 -f db/reconciliation/20261119_registry_integrity.sql
+          psql -X -v ON_ERROR_STOP=1 -f db/reconciliation/20261121_depm_route_weights.sql
+      - name: Run ordering, stale-weight, revoked-target and rollback SQL fixture
+        run: |
+          set -euo pipefail
+          psql -X -v ON_ERROR_STOP=1 -f db/tests/010_ranked_registry_weights.test.sql
+          count="$(psql -X -At -v ON_ERROR_STOP=1 -c "select count(*) from skipo_ecosystem.deployments where app_id='ranked-registry-fixture'")"
+          test "$count" = 0
+      - name: Verify untrusted role cannot read/write registry or grant authority
+        run: |
+          set -euo pipefail
+          psql -X -v ON_ERROR_STOP=1 -c 'CREATE ROLE registry_untrusted NOLOGIN'
+          if psql -X -v ON_ERROR_STOP=1 -c             'SET ROLE registry_untrusted; SELECT * FROM skipo_ecosystem.deployment_route_weights' >/tmp/registry-denied.log 2>&1; then
+            echo "Untrusted role unexpectedly read private routing weights" >&2
+            exit 1
+          fi
+          grep -q 'permission denied' /tmp/registry-denied.log
+          if psql -X -v ON_ERROR_STOP=1 -c             "SET ROLE registry_untrusted; UPDATE skipo_ecosystem.deployments SET verification_state='verified' WHERE false" >/tmp/registry-denied.log 2>&1; then
+            echo "Untrusted role unexpectedly mutated proof-backed deployment" >&2
+            exit 1
+          fi
+          grep -q 'permission denied' /tmp/registry-denied.log
