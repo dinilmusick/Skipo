@@ -98,7 +98,14 @@ jobs:
             if (!vite.dependencies?.[name] || !dependencies[name]) {
               throw new Error('Missing canonical Vite dependency: ' + name);
             }
-            vite.dependencies[name] = dependencies[name];
+            // Generated app dependency migration requires exact published
+            // semver (not ^ranges). Root/registry may retain compatible caret
+            // specs; the Vite scaffold and its frozen lock must use exact pins.
+            const exactVersion = dependencies[name].replace(/^\^/, '');
+            if (!/^\d+\.\d+\.\d+$/.test(exactVersion)) {
+              throw new Error('Invalid canonical published Vite version: ' + name);
+            }
+            vite.dependencies[name] = exactVersion;
           }
           const newVite = JSON.stringify(vite, null, 2) + '\n';
           if (newVite !== viteSource) fs.writeFileSync(vitePath, newVite);
