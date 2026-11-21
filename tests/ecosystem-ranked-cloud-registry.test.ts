@@ -142,7 +142,7 @@ describe('persisted DEPM ranked verified registry', () => {
   });
 
   it('uses only APP_URL at the app and a fresh Luth access credential', async () => {
-    const send = vi.fn(async () => new Response(null, { status: 204 }));
+    const send = vi.fn(async (_url: string, _init?: RequestInit) => new Response(null, { status: 204 }));
     const bearer = vi.fn(async () => 'luth-access-token');
     const cloud = createAuthenticatedCloudRegistryClient({
       registryOrigin: 'https://registry.example', appId: 'aiko',
