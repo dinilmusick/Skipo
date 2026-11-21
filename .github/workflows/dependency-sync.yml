@@ -68,7 +68,10 @@ jobs:
               }
             }
           "
-          npx --yes npm-check-updates@latest --upgrade --filter '@dinilmusick/gutts,@ultrst-armada/krnl,@ultrst-armada/frnlts,@ultrst-armada/kloks,@ultrst-armada/floks'
+          # Automated updates must stay inside the established Skipo package
+          # baselines: Kloks 2.x and FrnlTS 0.5.x. Review major/minor migrations
+          # independently instead of breaking every dependency-sync dispatch.
+          npx --yes npm-check-updates@latest --upgrade --target patch --filter '@dinilmusick/gutts,@ultrst-armada/krnl,@ultrst-armada/frnlts,@ultrst-armada/kloks,@ultrst-armada/floks'
           node --input-type=module <<'NODE'
           import fs from 'node:fs';
           const file = 'architecture/capabilities/registry.json';
@@ -93,6 +96,29 @@ jobs:
           else
             echo "changed=true" >> "$GITHUB_OUTPUT"
           fi
+      - name: Reject upgrades outside canonical package baselines
+        if: steps.updates.outputs.changed == 'true'
+        shell: bash
+        run: |
+          python3 - <<'PY'
+          import importlib.util
+          import json
+          from pathlib import Path
+
+          root = Path.cwd()
+          source = root / "checklists/21_skipo_authentication_contract.py"
+          spec = importlib.util.spec_from_file_location("skipo_auth_contract", source)
+          if spec is None or spec.loader is None:
+              raise RuntimeError("Canonical Skipo baseline is unavailable")
+          module = importlib.util.module_from_spec(spec)
+          spec.loader.exec_module(module)
+          dependencies = json.loads((root / "package.json").read_text())["dependencies"]
+          for name, baseline in module.PACKAGE_BASELINE.items():
+              actual = dependencies.get(name)
+              if not module.package_spec_satisfies_minimum(actual, baseline):
+                  raise RuntimeError(f"Disallowed dependency upgrade: {name} {actual!r} outside {baseline!r}")
+          print("All upstream updates preserve Skipo's canonical package baselines")
+          PY
       - name: Install dependencies and refresh lockfile
         if: steps.updates.outputs.changed == 'true'
         run: pnpm install --no-frozen-lockfile
