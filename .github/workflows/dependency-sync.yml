@@ -88,6 +88,20 @@ jobs:
               if (Object.hasOwn(dependencies, name)) capability.dependencies[name] = dependencies[name];
             }
           }
+          // These two framework dependencies define the canonical startup and
+          // authentication contract of the generated Vite scaffold. Updating
+          // registry metadata alone breaks the generated app's package boundary.
+          const vitePath = 'scaffolds/vite/package.json';
+          const viteSource = fs.readFileSync(vitePath, 'utf8');
+          const vite = JSON.parse(viteSource);
+          for (const name of ['@dinilmusick/gutts', '@ultrst-armada/kloks']) {
+            if (!vite.dependencies?.[name] || !dependencies[name]) {
+              throw new Error('Missing canonical Vite dependency: ' + name);
+            }
+            vite.dependencies[name] = dependencies[name];
+          }
+          const newVite = JSON.stringify(vite, null, 2) + '\n';
+          if (newVite !== viteSource) fs.writeFileSync(vitePath, newVite);
           const updated = JSON.stringify(registry, null, 2) + '\n';
           if (updated !== source) fs.writeFileSync(file, updated);
           NODE
@@ -122,6 +136,12 @@ jobs:
       - name: Install dependencies and refresh lockfile
         if: steps.updates.outputs.changed == 'true'
         run: pnpm install --no-frozen-lockfile
+      - name: Refresh and verify generated Vite scaffold lockfile
+        if: steps.updates.outputs.changed == 'true'
+        shell: bash
+        run: |
+          pnpm --dir scaffolds/vite install --lockfile-only --ignore-scripts --no-frozen-lockfile
+          pnpm --dir scaffolds/vite install --frozen-lockfile --ignore-scripts
       - name: Build
         if: steps.updates.outputs.changed == 'true'
         run: pnpm run build
