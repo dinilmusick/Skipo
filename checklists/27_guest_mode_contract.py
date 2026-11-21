@@ -22,7 +22,13 @@ def source_files(root: Path):
     for base in (root / "src", root / "app", root / "scaffolds" / "vite"):
         if not base.exists():
             continue
-        yield from (p for p in base.rglob("*") if p.is_file() and p.suffix.lower() in SOURCE_SUFFIXES)
+        # Installed packages are not first-party Skipo/guest source. A generated
+        # Vite scaffold may already have node_modules after frozen-lock testing.
+        yield from (
+            p for p in base.rglob("*")
+            if p.is_file() and p.suffix.lower() in SOURCE_SUFFIXES
+            and "node_modules" not in p.parts and ".git" not in p.parts
+        )
 
 
 def validate_guest_contract(root: Path) -> list[str]:
