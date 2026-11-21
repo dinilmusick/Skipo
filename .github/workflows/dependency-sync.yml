@@ -88,13 +88,13 @@ jobs:
               if (Object.hasOwn(dependencies, name)) capability.dependencies[name] = dependencies[name];
             }
           }
-          // These two framework dependencies define the canonical startup and
-          // authentication contract of the generated Vite scaffold. Updating
-          // registry metadata alone breaks the generated app's package boundary.
+          // Generated apps inherit the Vite lockfile, so the Vite scaffold
+          // MUST use the same versions as the root/registry for ALL framework
+          // packages. Partial alignment breaks frozen installed consumers.
           const vitePath = 'scaffolds/vite/package.json';
           const viteSource = fs.readFileSync(vitePath, 'utf8');
           const vite = JSON.parse(viteSource);
-          for (const name of ['@dinilmusick/gutts', '@ultrst-armada/kloks']) {
+          for (const name of Object.keys(dependencies)) {
             if (!vite.dependencies?.[name] || !dependencies[name]) {
               throw new Error('Missing canonical Vite dependency: ' + name);
             }
