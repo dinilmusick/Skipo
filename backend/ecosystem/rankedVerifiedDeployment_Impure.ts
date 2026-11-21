@@ -1,5 +1,5 @@
 /** Server-only DEPM-ranked discovery. Scores are persisted by DEPM, never calculated on a call. */
-import { validStaticHandle, type Query } from './deploymentStore_Impure.js';
+import { validStaticHandle, validatedDeploymentOrigin, type Query } from './deploymentStore_Impure.js';
 import {
   createVerifiedCapabilityDiscovery, type CapabilitySelector,
   type ResolvedRegistryCapability, type VerifiedDiscoveryPolicy,
@@ -108,25 +108,32 @@ export async function invokeRankedCandidates<T>(
     idempotencyKey?: string;
     /** Must check actual cross-deployment durable deduplication, not merely key presence. */
     verifyReplaySafe?: (key: string, failure: unknown) => Promise<boolean>;
+    /** Revalidate live Luth principal, workspace grant, deployment and revision before each hop. */
+    revalidate: (candidate: ResolvedRegistryCapability) => Promise<boolean>;
   },
 ): Promise<{ candidate: ResolvedRegistryCapability; value: T }> {
   if (!candidates.length) throw new Error('No eligible verified deployment.');
-  if (typeof invoke !== 'function' || !options || typeof options.readOnly !== 'boolean') {
+  if (typeof invoke !== 'function' || !options || typeof options.readOnly !== 'boolean' ||
+      typeof options.revalidate !== 'function') {
     throw new Error('Ranked invocation requires explicit safety semantics.');
   }
   let lastFailure: unknown;
   for (const candidate of candidates) {
+    // Never downgrade or skip a malformed target, missing grant or changed principal.
+    if (!uuidPattern.test(candidate.deploymentId) ||
+      validatedDeploymentOrigin(candidate.url) !== candidate.url ||
+      !await options.revalidate(candidate)) {
+      throw new Error('Ranked target identity or authorization changed.');
+    }
     try {
-      // Validate even trusted discovery output immediately before transport.
-      const { validatedDeploymentOrigin } = await import('./deploymentStore_Impure.js');
-      if (!uuidPattern.test(candidate.deploymentId) ||
-        validatedDeploymentOrigin(candidate.url) !== candidate.url) {
-        throw new Error('Invalid ranked target identity or origin.');
-      }
       return { candidate, value: await invoke(candidate) };
     } catch (failure) {
       const status = Number((failure as { status?: unknown })?.status);
       if (status === 401 || status === 403) throw failure;
+      const retryable = [408, 429, 502, 503, 504].includes(status) ||
+        (failure as { name?: unknown })?.name === 'TimeoutError' ||
+        (failure as { code?: unknown })?.code === 'ETIMEDOUT';
+      if (!retryable) throw failure;
       if (!options.readOnly && !(options.idempotencyKey &&
         options.verifyReplaySafe && await options.verifyReplaySafe(options.idempotencyKey, failure))) {
         throw failure;
