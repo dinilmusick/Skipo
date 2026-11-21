@@ -43,9 +43,17 @@ jobs:
       - name: Replay source normalized schema, #209 hardening and private DEPM weights
         run: |
           set -euo pipefail
+          # The registry #208 prerequisite predates merged SQL PR #209.
+          # Import that immutable, exact merge commit into a disposable fixture;
+          # never silently substitute a newer mutable main branch.
+          git fetch --no-tags --depth=1 origin 10d29a881ca15ccca971c731c78a0d071b10644d
+          git show FETCH_HEAD:db/reconciliation/20261119_skipo_normalized_schema.sql \
+            > /tmp/skipo-registry-normalized.sql
+          git show FETCH_HEAD:db/reconciliation/20261119_registry_integrity.sql \
+            > /tmp/skipo-registry-integrity.sql
           for file in \
-            db/reconciliation/20261119_skipo_normalized_schema.sql \
-            db/reconciliation/20261119_registry_integrity.sql \
+            /tmp/skipo-registry-normalized.sql \
+            /tmp/skipo-registry-integrity.sql \
             db/reconciliation/20261121_depm_route_weights.sql
           do
             docker exec -i --user postgres skipo-registry-sql-fixture \
