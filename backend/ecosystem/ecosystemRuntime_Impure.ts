@@ -174,7 +174,9 @@ export function createEcosystemRuntime(options: {
   let timer: ReturnType<typeof setInterval> | undefined;
 
   function heartbeat(env: EcosystemEnv, force = false): Promise<void> {
-    if (!env.APP_URL) return Promise.reject(new Error('APP_URL is required for registration.'));
+    if (!env.APP_URL) return options.cloudRegistry
+      ? Promise.reject(new Error('APP_URL is required for registration.'))
+      : Promise.resolve();
     if (!options.cloudRegistry && !env.SYSTEM_DATABASE_URL) return Promise.resolve();
     // The untouched scaffold default is reserved for local development.
     if (env.APP_URL === 'http://localhost:3000') return Promise.resolve();
