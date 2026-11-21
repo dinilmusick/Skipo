@@ -9,6 +9,7 @@ FILES = {
     Path("ecosystemRuntime_Impure.ts"): Path("src/backend/ecosystem/generated/ecosystemRuntime_Impure.ts"),
     Path("verifiedCapabilityDiscovery_Impure.ts"): Path("src/backend/ecosystem/generated/verifiedCapabilityDiscovery_Impure.ts"),
     Path("deploymentProof_Impure.ts"): Path("src/backend/ecosystem/generated/deploymentProof_Impure.ts"),
+    Path("cloudRegistryTransport_Impure.ts"): Path("src/backend/ecosystem/generated/cloudRegistryTransport_Impure.ts"),
     Path("workspaceCapabilities_Impure.ts"): Path("src/backend/ecosystem/generated/workspaceCapabilities_Impure.ts"),
     Path("db/deployments.sql"): Path("db/skipo-ecosystem-deployments.sql"),
 }
