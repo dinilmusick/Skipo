@@ -145,6 +145,15 @@ jobs:
       - name: Validate first-party guest source after scaffold dependency install
         if: steps.updates.outputs.changed == 'true'
         run: python3 -m pytest -q --import-mode=importlib tests/guest_mode_contract_validator.test.py
+      - name: Clean generated Vite dependency artifacts before first-party checks
+        if: steps.updates.outputs.changed == 'true'
+        shell: bash
+        run: |
+          # The generated-app install is a lockfile proof, not a source fixture.
+          # Keep both dependency manifests and locks for the PR, but exclude
+          # transient Vite node_modules from root first-party source scanners.
+          rm -rf scaffolds/vite/node_modules
+          test ! -e scaffolds/vite/node_modules
       - name: Build
         if: steps.updates.outputs.changed == 'true'
         run: pnpm run build
