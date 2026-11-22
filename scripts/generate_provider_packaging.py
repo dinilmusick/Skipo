@@ -9,6 +9,9 @@ from typing import Any
 
 SCAFFOLD_APP_SOURCE = """import { externalInterfaces } from "./backend/__SKIPO_BACKEND_ENTRY__.js";
 import { proxyLuthAuthRequest } from "./backend/auth/luthSession.js";
+import { createCanonicalApplicationOAuthBff } from "@ultrst-armada/kloks/backend/auth";
+import skipoConfig from "../skipo.config.json";
+import { SKIPO_APPLICATION_ID } from "./config/applicationIdentity.js";
 
 /**
  * Canonical Web-standard application entrypoint.
@@ -59,6 +62,20 @@ export async function fetch(
 ): Promise<Response> {
   const url = new URL(request.url);
   if (request.method === "OPTIONS") return new Response(null, { status: 204, headers: cors });
+  // One canonical Luth OAuth backend-for-frontend across Workers, Vercel and Node.
+  // The app provides only APP_URL; Luth owns the encrypted HttpOnly session.
+  if (url.pathname.startsWith("/api/auth/oidc/") ||
+      url.pathname === "/api/initialization/config") {
+    try {
+      const bff = createCanonicalApplicationOAuthBff(
+        request, env, SKIPO_APPLICATION_ID, skipoConfig);
+      return await bff.handle(request) ??
+        Response.json({ error: "NOT_FOUND" }, { status: 404 });
+    } catch {
+      return Response.json({ error: "APPLICATION_AUTH_UNAVAILABLE" },
+        { status: 503, headers: { "cache-control": "no-store" } });
+    }
+  }
   const authProxy = await proxyLuthAuthRequest(request);
   if (authProxy) return authProxy;
   const mcp = await externalInterfaces.mcp(request);
