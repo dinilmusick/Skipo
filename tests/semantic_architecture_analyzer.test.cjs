@@ -103,6 +103,23 @@ test('a canonical Luth facade delegation is not confused with a second auth prov
   assert.ok(!report.findings.some(f => f.ruleId === 'SEM106'));
 }));
 
+test('official Kloks backend/auth BFF is recognized through local server-only delegation', () => project('positive', root => {
+  fs.mkdirSync(path.join(root,'src/backend'),{recursive:true});
+  fs.writeFileSync(path.join(root,'src/backend/luthSession.ts'),
+    "import { createCanonicalApplicationOAuthBff } from '@ultrst-armada/kloks/backend/auth';\\n"+
+    "export async function getLuthSession(request: Request, env: object){ return createCanonicalApplicationOAuthBff(request,env,'test-app').getSession(request); }\\n");
+  fs.writeFileSync(path.join(root,'src/backend/externalInterfaces.ts'),
+    "import { getLuthSession } from './luthSession.js';\\n"+
+    "export const authenticate = getLuthSession; export const session = authenticate;\\n");
+  const report=analyzeProject(root);
+  assert.equal(report.status,'compliant',JSON.stringify(report.findings));
+  assert.ok(!report.findings.some(f=>f.ruleId==='SEM106'&&f.file==='src/backend/externalInterfaces.ts'));
+  fs.writeFileSync(path.join(root,'src/frontend/serverAuth.ts'),
+    "import { createCanonicalApplicationOAuthBff } from '@ultrst-armada/kloks/backend/auth'; export { createCanonicalApplicationOAuthBff };\\n");
+  const denied=analyzeProject(root);
+  assert.ok(denied.findings.some(f=>f.ruleId==='SEM102'&&f.file==='src/frontend/serverAuth.ts'));
+}));
+
 test('attested backend-only generated bridge is allowed but forged changes and frontend reachability are not', () => project('positive', root => {
   const crypto = require('node:crypto');
   const registry = require('../architecture/capabilities/registry.json');
