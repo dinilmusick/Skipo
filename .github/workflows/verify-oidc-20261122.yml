@@ -49,3 +49,4 @@ jobs:
 # Reverify generator environment, public auth subpath and published-package contracts
 # Reverify after removing legacy bearer import expectation in generated-source test
 # Recheck generated BFF token and skill validator after updating checker semantics
+# Probe validated generator and published packages after matcher alignment
