@@ -198,7 +198,7 @@ def validate_repository(root: Path) -> list[str]:
     skill = root / "architecture/authentication/SKILL.md"
     if skill.is_file():
         source = skill.read_text(encoding="utf-8")
-        for marker in ("Luth", "Better Auth", "Floks", "Kloks", "protected API"):
+        for marker in ("Luth", "Better Auth", "Floks", "Kloks", "Protected HTTP"):
             if marker not in source:
                 errors.append(f"Authentication skill missing contract marker: {marker}")
 
