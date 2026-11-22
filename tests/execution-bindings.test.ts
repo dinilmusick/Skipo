@@ -9,7 +9,12 @@ import { createAppExternalInterfaces as createViteInterfaces } from '../scaffold
 
 const inputSchema = { type: 'object' as const, properties: { value: { type: 'number' as const } }, required: ['value'], additionalProperties: false };
 const outputSchema = { type: 'object' as const, properties: { doubled: { type: 'number' as const } }, required: ['doubled'], additionalProperties: false };
-const request = new Request('https://app.test/workflows', { headers: { 'x-user-id': 'unverified', authorization: 'Bearer fixture' } });
+const request = new Request('https://app.test/workflows', {
+  headers: {
+    'x-user-id':'unverified', authorization:'Bearer fixture',
+    cookie:'__Host-ultrst_oidc_session=s1.'+'a'.repeat(16)+'.'+'b'.repeat(64),
+  },
+});
 
 function setup(create: (service: ServiceFacade) => ReturnType<typeof createAppExternalInterfaces>) {
   const execute = vi.fn(async ({ value }: { value: number }) => {
@@ -31,7 +36,8 @@ afterEach(() => vi.unstubAllGlobals());
 
 describe.each([
   ['framework', (service: ServiceFacade) => createAppExternalInterfaces(new BackendFacade().registerService(service))],
-  ['Vite scaffold', (service: ServiceFacade) => createViteInterfaces(new ViteFacade().registerService(service))],
+  ['Vite scaffold', (service: ServiceFacade) => createViteInterfaces(
+    new ViteFacade().registerService(service), [], {APP_URL:'https://app.test'})],
 ] as const)('%s execution bindings', (_name, create) => {
   it('executes a graph node and an agent through the registered facade operation', async () => {
     const { app } = setup(create);
@@ -68,18 +74,30 @@ describe.each([
     });
     const { endpoints, aikoCapabilities } = await app.executionBindings(request);
     expect(endpoints.map(endpoint => endpoint.id)).not.toContain('internal.hidden');
-    const editor = aikoCapabilities.find(capability => capability.id === 'editor.double')!;
-    await expect(editor.execute(Object.create({ value: 3 }))).rejects.toMatchObject({ code: 'INVALID_INPUT' });
+    // A provider identity is NOT a privileged role grant, even if an upstream
+    // JSON response contains a roles array. Explicit role-only capability stays
+    // undiscoverable until a separate trusted grant authority exists.
+    expect(aikoCapabilities.some(item => item.id === 'editor.double')).toBe(false);
+    const publicCapability = aikoCapabilities.find(item => item.id !== 'editor.double')!;
+    expect(publicCapability).toBeDefined();
+    await expect(publicCapability.execute(Object.create({ value: 3 })))
+      .rejects.toMatchObject({ code: 'INVALID_INPUT' });
     expect(execute).not.toHaveBeenCalled();
-    await expect(editor.execute({ value: -1 })).rejects.toMatchObject({ code: 'INTERNAL_ERROR', message: 'Capability execution failed.' });
+    await expect(publicCapability.execute({ value: -1 }))
+      .rejects.toMatchObject({ code: 'INTERNAL_ERROR',
+        message: 'Capability execution failed.' });
 
-    authenticate.mockImplementationOnce(async () => Response.json({
-      authenticated: true, user: { id: 'verified', roles: [] }, session: { id: 'session' },
-    }));
-    await expect(editor.execute({ value: 3 })).rejects.toMatchObject({ code: 'FORBIDDEN' });
-    authenticate.mockImplementation(async () => new Response(null, { status: 401 }));
-    await expect(endpoints[0].invoke({ value: 3 })).rejects.toMatchObject({ code: 'UNAUTHENTICATED' });
-    await expect(app.executionBindings(request)).rejects.toMatchObject({ code: 'UNAUTHENTICATED' });
+    await expect(app.registry.invoke('editor.double', { value: 3 }, {
+      principal: { userId: 'verified', sessionId: 'session', roles: [] },
+      transport: 'workflow', requestId: 'denied',
+    })).rejects.toMatchObject({ code: 'FORBIDDEN' });
+
+    authenticate.mockImplementation(async () =>
+      new Response(null, { status: 401 }));
+    await expect(endpoints[0].invoke({ value: 3 }))
+      .rejects.toMatchObject({ code: 'UNAUTHENTICATED' });
+    await expect(app.executionBindings(request))
+      .rejects.toMatchObject({ code: 'UNAUTHENTICATED' });
     expect(execute).toHaveBeenCalledTimes(1);
   });
 });
