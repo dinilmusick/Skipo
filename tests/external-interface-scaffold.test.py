@@ -21,8 +21,9 @@ def test_vite_scaffold_mounts_both_external_protocols():
     auth = (base / "src/backend/auth/luthSession.ts").read_text(encoding="utf-8")
     assert "export async function getLuthSession" in auth
     app = (base / "src/app.ts").read_text(encoding="utf-8")
-    assert "externalInterfaces.mcp(scoped)" in app
-    assert "externalInterfaces.http(scoped)" in app
+    assert "scopedInterfaces.mcp(scoped)" in app
+    assert "createAppExternalInterfaces(backendFacade, [], env)" in app
+    assert "scopedInterfaces.http(scoped)" in app
     assert "universalFetch(request, env)" in adapter
     assert "/api/workspaces" in adapter
     assert "/api/storage/connections" in adapter
@@ -31,8 +32,8 @@ def test_vite_scaffold_mounts_both_external_protocols():
     vercel = (base / "src/providers/vercel.ts").read_text(encoding="utf-8")
     node = (base / "src/providers/node.ts").read_text(encoding="utf-8")
     assert "export async function fetch(" in app
-    assert "externalInterfaces.mcp(scoped)" in app
-    assert "externalInterfaces.http(scoped)" in app
+    assert "scopedInterfaces.mcp(scoped)" in app
+    assert "scopedInterfaces.http(scoped)" in app
     assert "proxyLuthAuthRequest(request)" in app
     assert "authenticateLuthRequest(request, env)" in app
     assert "node:" not in app + adapter + worker
