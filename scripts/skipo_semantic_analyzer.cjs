@@ -139,7 +139,8 @@ function trustedGeneratedServerBridge(root, file, specifier) {
   // The static capability registry, owner ledger and actual bytes must agree.
   // A generated re-export can serve backend consumers, but a frontend import
   // of that module remains blocked by SEM109's transitive provider check.
-  if (specifier !== '@ultrst-armada/kloks/backend/krnl-services') return false;
+  if (specifier !== '@ultrst-armada/kloks/backend/krnl-services' &&
+      specifier !== '@ultrst-armada/kloks/backend/auth') return false;
   const relative = rel(root, file);
   if (!new Set([
     'src/libraries/skipo/auth.ts',

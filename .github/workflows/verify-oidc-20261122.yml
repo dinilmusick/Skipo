@@ -1,0 +1,52 @@
+name: Verify Skipo first-party OAuth candidate and refresh published-package lock
+on:
+  push:
+    paths:
+      - '.github/workflows/verify-oidc-20261122.yml'
+permissions:
+  contents: write
+jobs:
+  validate:
+    if: github.ref == 'refs/heads/feat/unified-oidc-skipo-20261122'
+    runs-on: ubuntu-latest
+    timeout-minutes: 25
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          persist-credentials: true
+      - uses: pnpm/action-setup@v4
+        with:
+          version: 10.33.0
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 22
+      - uses: actions/setup-python@v5
+        with:
+          python-version: '3.12'
+      - name: Generate exact dependency lock without executing install scripts
+        shell: bash
+        run: |
+          set -euo pipefail
+          pnpm install --lockfile-only --ignore-scripts --no-frozen-lockfile
+          if ! git diff --quiet -- pnpm-lock.yaml; then
+            git config user.name 'github-actions[bot]'
+            git config user.email '41898282+github-actions[bot]@users.noreply.github.com'
+            git add pnpm-lock.yaml
+            git commit -m 'chore(auth): resolve canonical published OIDC library lock'
+            git push origin HEAD:feat/unified-oidc-skipo-20261122
+          fi
+      - name: Verify canonical authentication generators, negative tests and package exports
+        shell: bash
+        run: |
+          set -euo pipefail
+          python3 -m pip install pytest -q
+          python3 -m pytest -q --import-mode=importlib tests/authentication_scaffold.test.py tests/universal_initialization_scaffold.test.py
+          python3 checklists/21_skipo_authentication_contract.py .
+          pnpm install --frozen-lockfile --ignore-scripts
+          node scripts/validate_luth_package_exports.mjs
+          pnpm typecheck
+          pnpm build
+# Reverify generator environment, public auth subpath and published-package contracts
+# Reverify after removing legacy bearer import expectation in generated-source test
+# Recheck generated BFF token and skill validator after updating checker semantics
+# Probe validated generator and published packages after matcher alignment

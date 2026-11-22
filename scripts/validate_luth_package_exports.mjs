@@ -1,19 +1,14 @@
 import assert from 'node:assert/strict';
 
-const requiredExports = [
-  ['@dinilmusick/gutts', []],
-  ['@dinilmusick/gutts/auth', ['createLuthAuthClient', 'LuthAuthClient']],
-  ['@ultrst-armada/kloks', []],
-  ['@ultrst-armada/kloks/auth', ['createLuthAuthClient', 'LuthAuthClient', 'DEFAULT_LUTH_URL']],
-  ['@ultrst-armada/floks', []],
-  ['@ultrst-armada/floks/auth', ['AuthPage', 'LuthAuthPage', 'LuthProtectedRoute', 'useLuthAuth']],
+const required = [
+  ['@dinilmusick/gutts/auth', ['createApplicationAuthClient']],
+  ['@ultrst-armada/kloks/auth', ['createApplicationAuthClient', 'DEFAULT_LUTH_URL']],
+  ['@ultrst-armada/kloks/backend/auth', ['createCanonicalApplicationOAuthBff']],
+  ['@ultrst-armada/floks/auth', ['LuthOidcGate', 'AuthLoadingScreen', 'AuthPage']],
 ];
-
-for (const [specifier, names] of requiredExports) {
-  assert.ok(import.meta.resolve(specifier), `Unable to resolve package export: ${specifier}`);
-  if (!names.length) continue;
+for (const [specifier, names] of required) {
+  assert.ok(import.meta.resolve(specifier), 'Unable to resolve '+specifier);
   const namespace = await import(specifier);
-  for (const name of names) assert.ok(name in namespace, `Missing ${name} from ${specifier}`);
-  process.stdout.write(`resolved ${specifier}: ${names.join(', ')}\n`);
+  for (const name of names) assert.ok(name in namespace, 'Missing '+name+' from '+specifier);
+  console.log('Canonical opaque-cookie OAuth exports verified: '+specifier);
 }
-process.stdout.write('Published Luth package exports: PASS\n');

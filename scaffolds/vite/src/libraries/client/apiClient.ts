@@ -5,6 +5,13 @@
 
 import { luthAuthClient, luthFetch } from './luthAuthClient';
 
+interface CredentialAuthClient {
+  signInWithEmailCredentials(input: { email: string; password: string }): Promise<unknown>;
+  signUpWithEmailCredentials(input: { name: string; email: string; password: string }): Promise<unknown>;
+}
+
+const authClient = luthAuthClient as unknown as CredentialAuthClient;
+
 async function wrappedFetch(url: string, init?: RequestInit): Promise<Response> {
   return luthFetch(url, init);
 }
@@ -12,13 +19,11 @@ async function wrappedFetch(url: string, init?: RequestInit): Promise<Response> 
 export const apiClient = {
   async login(email?: string, password?: string, isAdmin: boolean = false) {
     if (isAdmin) throw new Error('Administrative authentication is not provided by Luth user login.');
-    await luthAuthClient.signInWithEmail({ email: email || '', password: password || '' });
-    return luthAuthClient.getSession();
+    return authClient.signInWithEmailCredentials({ email: email || '', password: password || '' });
   },
 
   async register(data: { name: string; email: string; password: string; role?: string }) {
-    await luthAuthClient.signUpWithEmail({ name: data.name, email: data.email, password: data.password });
-    return luthAuthClient.getSession();
+    return authClient.signUpWithEmailCredentials({ name: data.name, email: data.email, password: data.password });
   },
 
   async getWorkspaces(_userId?: string) {

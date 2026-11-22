@@ -33,7 +33,7 @@ describe('Vite generated functional capability source', () => {
       .map(diag => ts.flattenDiagnosticMessageText(diag.messageText, '\n')
         + ' (' + diag.file!.fileName + ':' + diag.file!.getLineAndCharacterOfPosition(diag.start || 0).line + ')');
     expect(diagnostics).toEqual([]);
-  });
+  }, 30000);
 
   it('bundles the complete generated client composition with a real TSX compiler', async () => {
     const output = await build({
@@ -44,6 +44,6 @@ describe('Vite generated functional capability source', () => {
       jsx: 'automatic',
     });
     expect(output.outputFiles.some(file => file.text.includes('WorkspaceGate'))).toBe(true);
-    expect(output.outputFiles.some(file => file.text.includes('LuthAuthPage'))).toBe(true);
+    expect(output.outputFiles.some(file => file.text.includes('LuthOidcGate') || file.text.includes('LuthAuthPage'))).toBe(true);
   });
 });

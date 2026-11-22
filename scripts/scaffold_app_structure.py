@@ -68,11 +68,11 @@ def scaffold_structure(target_root: Path, app_name: str) -> List[Path]:
             "dependencies": {
                 "@aws-sdk/client-s3": "^3.1130.0",
                 "@aws-sdk/s3-request-presigner": "^3.1132.0",
-                "@dinilmusick/gutts": "2.2.4",
+                "@dinilmusick/gutts": "2.2.6",
                 "@neondatabase/serverless": "^1.1.0",
-                "@ultrst-armada/floks": "2.0.6",
+                "@ultrst-armada/floks": "2.0.17",
                 "@ultrst-armada/frnlts": "0.5.23",
-                "@ultrst-armada/kloks": "2.2.9",
+                "@ultrst-armada/kloks": "3.0.11",
                 "@ultrst-armada/krnl": "^1.0.25",
                 "react": "^19.0.1",
                 "react-dom": "^19.0.1",
@@ -140,6 +140,13 @@ export function WorkspaceGate(props: WorkspaceGateProps) {
         workspace_gate_file.write_text(workspace_gate_content, encoding="utf-8")
         created.append(workspace_gate_file)
 
+    # Canonical deployment environment contract is part of every generated app.
+    env_example = target_root / ".env.example"
+    if not env_example.exists():
+        env_template = SKIPO_ROOT / "scaffolds/vite/.env.example"
+        env_example.write_text(env_template.read_text(encoding="utf-8"), encoding="utf-8")
+        created.append(env_example)
+
     # 1b. tsconfig.json
     tsconfig_file = target_root / "tsconfig.json"
     if not tsconfig_file.exists():
@@ -163,84 +170,17 @@ export function WorkspaceGate(props: WorkspaceGateProps) {
     auth_guard_file = target_root / "src" / "backend" / "auth" / "luthSession.ts"
     if not auth_guard_file.exists():
         auth_guard_file.parent.mkdir(parents=True, exist_ok=True)
-        auth_guard_file.write_text("""import { DEFAULT_LUTH_URL } from '@ultrst-armada/kloks/auth';
-
-export async function getLuthSession(request: Request) {
-  const headers = new Headers({ 'x-app-id': request.headers.get('x-app-id') || new URL(request.url).hostname });
-  for (const name of ['authorization', 'cookie', 'origin']) {
-    const value = request.headers.get(name);
-    if (value) headers.set(name, value);
-  }
-  let response: Response;
-  try {
-    response = await fetch(DEFAULT_LUTH_URL + '/api/session', {
-      method: 'GET', headers, cache: 'no-store', redirect: 'manual',
-    });
-  } catch { return null; }
-  if (!response.ok) return null;
-  const session = await response.json().catch(() => null) as any;
-  if (session?.authenticated !== true || typeof session?.user?.id !== 'string' ||
-      typeof session?.session?.id !== 'string') return null;
-  return session;
-}
-
-/** Proxy Luth login/session endpoints without embedding provider-specific auth logic. */
-export async function proxyLuthAuthRequest(request: Request): Promise<Response | null> {
-  const url = new URL(request.url);
-  const appOwned = url.pathname === '/api/auth/workspaces' || url.pathname.startsWith('/api/auth/storage/');
-  if (!url.pathname.startsWith('/api/auth/') || appOwned) return null;
-  if (url.pathname === '/api/auth/admin/login') {
-    return Response.json({ success: false, error: 'Administrative login is not provided by Luth user authentication.' }, { status: 403 });
-  }
-  const headers = new Headers({ 'x-app-id': request.headers.get('x-app-id') || url.hostname });
-  for (const name of ['authorization', 'cookie', 'content-type', 'origin', 'user-agent']) {
-    const value = request.headers.get(name);
-    if (value) headers.set(name, value);
-  }
-  try {
-    const upstream = await fetch(`${DEFAULT_LUTH_URL}${url.pathname}${url.search}`, {
-      method: request.method, headers,
-      ...(request.method === 'GET' || request.method === 'HEAD' ? {} : { body: await request.arrayBuffer() }),
-      redirect: 'manual', cache: 'no-store',
-    });
-    const responseHeaders = new Headers();
-    for (const name of ['content-type', 'set-cookie', 'set-auth-token', 'location', 'cache-control']) {
-      const value = upstream.headers.get(name);
-      if (value) responseHeaders.set(name, value);
-    }
-    return new Response(await upstream.arrayBuffer(), { status: upstream.status, headers: responseHeaders });
-  } catch {
-    return Response.json({ success: false, error: 'Canonical Luth authentication service unavailable.' }, { status: 503 });
-  }
-}
-
-/** Attach verified identity to a Web Request; caller-supplied identity headers are never trusted. */
-export async function authenticateLuthRequest(request: Request): Promise<{ request?: Request; status?: number; error?: string }> {
-  const pathname = new URL(request.url).pathname;
-  if (!pathname.startsWith('/api/') || request.method === 'OPTIONS' ||
-      pathname === '/health' || pathname === '/api/health' ||
-      pathname === '/api/public/routes' || pathname.startsWith('/api/public/routes/')) return { request };
-  if (!request.headers.get('authorization') && !request.headers.get('cookie')) {
-    return { status: 401, error: 'A verified Luth session is required.' };
-  }
-  const session = await getLuthSession(request);
-  if (!session?.user?.id) return { status: 401, error: 'Luth session is invalid or expired.' };
-  const headers = new Headers(request.headers);
-  headers.set('x-user-id', session.user.id);
-  if (session.user.email) headers.set('x-user-email', String(session.user.email));
-  if (session.session?.id) headers.set('x-session-id', session.session.id);
-  headers.set('x-user-role', 'user');
-  return { request: new Request(request, { headers }) };
-}
-
-export async function requireLuthSession(request: Request) {
-  const session = await getLuthSession(request);
-  if (session) return session;
-  throw new Response(JSON.stringify({ error: 'Unauthenticated' }), {
-    status: 401, headers: { 'content-type': 'application/json', 'cache-control': 'no-store' },
-  });
-}
-""", encoding="utf-8")
+        # Use the SAME audited Kloks BFF and first-party guard as the Vite scaffold.
+        guard_source = SKIPO_ROOT / "scaffolds/vite/src/backend/auth/luthSession.ts"
+        auth_guard_file.write_text(guard_source.read_text(encoding="utf-8"), encoding="utf-8")
+        bff_file = auth_guard_file.parent / "applicationOAuthBff.ts"
+        if not bff_file.exists():
+            bff_source = (SKIPO_ROOT / "scaffolds/vite/src/backend/auth/applicationOAuthBff.ts").read_text(encoding="utf-8")
+            bff_source = bff_source.replace("import { appId } from '../ecosystem/appIdentity_Pure.js';",
+                                            "const appId = '__SKIPO_APP_ID__';")
+            bff_source = bff_source.replace("__SKIPO_APP_ID__", app_name.lower().replace(" ", "-"))
+            bff_file.write_text(bff_source, encoding="utf-8")
+            created.append(bff_file)
         created.append(auth_guard_file)
 
     # 2b. Canonical Google Drive storage adapter, backed by Kloks.
@@ -506,55 +446,34 @@ export {{ default }} from './{pascal}Backend.js';
 
     page_templates = {
         pages_root / "auth" / "LuthAuthPage.tsx": """'use client';
-
 import React from 'react';
-import { LuthAuthPage as FloksLuthAuthPage } from '@ultrst-armada/floks/auth';
+import { LuthOidcGate, type LuthOidcGateProps } from '@ultrst-armada/floks/auth';
 
-export function LuthAuthPage({ applicationId, appName, onAuthenticated, authenticatedContent, onContinueAsGuest }: {
-  applicationId: string;
-  appName: string;
-  onAuthenticated?: (user: unknown) => void;
-  authenticatedContent?: React.ReactNode | ((auth: any) => React.ReactNode);
-  onContinueAsGuest?: () => void;
-}) {
-  return <FloksLuthAuthPage ecosystemId="ultrst-armada"
-    applicationId={applicationId} appName={appName}
-    onAuthenticated={onAuthenticated as any}
-    authenticatedContent={authenticatedContent as any}
-    onContinueAsGuest={onContinueAsGuest} />;
+/** Compatibility name; Floks owns the complete first-party login. */
+export function LuthAuthPage(props: LuthOidcGateProps) {
+  return <LuthOidcGate {...props} />;
 }
-
 export default LuthAuthPage;
 """,
         pages_root / "auth" / "luthFetch.ts": """'use client';
-
-import { createLuthAuthClient } from '@ultrst-armada/kloks/auth';
-
-const luthClient = createLuthAuthClient({
-  ecosystemId: 'ultrst-armada',
-  applicationId: "__SKIPO_APPLICATION_ID__",
-  autoRegister: true,
-});
-
-/** Attach the canonical Luth bearer token to protected application API requests. */
+/** Browser never stores or transmits Luth bearer tokens. */
 export async function luthFetch(input: RequestInfo | URL, init: RequestInit = {}): Promise<Response> {
-  const headers = new Headers(init.headers);
-  new Headers(luthClient.getAuthHeaders()).forEach((value, key) => headers.set(key, value));
-  return fetch(input, {
-    ...init,
-    headers,
-    credentials: init.credentials ?? 'include',
-    cache: init.cache ?? 'no-store',
-  });
+  const url = new URL(input instanceof Request ? input.url : String(input), window.location.origin);
+  if (url.origin !== window.location.origin || !url.pathname.startsWith('/api/'))
+    throw new Error('CROSS_ORIGIN_API_REQUEST_DENIED');
+  const headers = new Headers(input instanceof Request ? input.headers : undefined);
+  new Headers(init.headers).forEach((value, key) => headers.set(key, value));
+  for (const key of ['authorization', 'x-api-key', 'x-user-id', 'x-session-token']) headers.delete(key);
+  return fetch(url.pathname + url.search, { ...init, headers, credentials: 'same-origin', cache: 'no-store' });
 }
 """,
         pages_root / "auth" / "page.tsx": (
             "import React from 'react';\n"
-            "import { LuthAuthPage } from './LuthAuthPage.js';\n\n"
-            f"export function AuthPage(props: {{ onAuthenticated?: (user: unknown) => void; authenticatedContent?: React.ReactNode | ((auth: any) => React.ReactNode); onContinueAsGuest?: () => void }}) {{\n"
-            f"  return <LuthAuthPage applicationId=\"{app_name.lower().replace(' ', '-')}\" appName=\"{pascal}\" onAuthenticated={{props.onAuthenticated}} authenticatedContent={{props.authenticatedContent}} onContinueAsGuest={{props.onContinueAsGuest}} />;\n"
-            "}\n\n"
-            "export default AuthPage;\n"
+            "import { LuthAuthPage } from './LuthAuthPage.js';\n"
+            "import type { LuthOidcGateProps } from '@ultrst-armada/floks/auth';\n\n"
+            f"export function AuthPage(props: Omit<LuthOidcGateProps, 'appName'>) {{\n"
+            f"  return <LuthAuthPage appName=\"{pascal}\" {{...props}} />;\n"
+            "}\nexport default AuthPage;\n"
         ),
         pages_root / "menus" / "workspaces" / "page.tsx": (
             "export { WorkspaceTilesMenu } from '@ultrst-armada/floks/ui';\n"
@@ -615,83 +534,44 @@ export default MainPage;
     app_tsx = target_root / "src" / "frontend" / "App.tsx"
     if not app_tsx.exists():
         app_tsx.write_text(
-            """import { useEffect, useMemo, useState } from 'react';
-import { SkipoThemeProvider } from '@ultrst-armada/floks/ui';
-import * as KloksLuth from '@ultrst-armada/kloks/auth';
-import MainPage from './pages/main/page.js';
-import AuthPage from './pages/auth/page.js';
+            """import { useEffect, useState } from 'react';
+import { SkipoThemeProvider, type WorkspaceRecord } from '@ultrst-armada/floks/ui';
+import { LuthOidcGate, type ApplicationOidcAuth } from '@ultrst-armada/floks/auth';
 import { WorkspaceGate } from './components/gates/WorkspaceGate.js';
 import { FrnlSemanticInputProvider } from '@ultrst-armada/frnlts';
-import { createLuthAuthClient } from '@ultrst-armada/kloks/auth';
-import type { WorkspaceRecord } from '@ultrst-armada/floks/ui';
+import { luthFetch } from './pages/auth/luthFetch.js';
+import MainPage from './pages/main/page.js';
 
-const appId = '__SKIPO_APP_ID__';
-const authClient = typeof window !== 'undefined'
-  ? createLuthAuthClient({
-      ecosystemId: 'ultrst-armada', applicationId: appId, autoRegister: false,
-    })
-  : null;
-type InitFactory = (
-  app: { appId: string; runtime: 'browser' },
-  transport: { expectedIssuerOrigin: string; authorize: () => Promise<HeadersInit> },
-) => { discover(): Promise<any>; configuration(): Promise<any>; invalidate(): void };
-const initialize = (KloksLuth as unknown as { createUniversalInitializationClient?: InitFactory })
-  .createUniversalInitializationClient;
-const unavailable = async (): Promise<never> => {
-  throw new Error('UNIVERSAL_INITIALIZATION_CONTRACT_UNAVAILABLE');
-};
-const initializer = typeof initialize === 'function'
-  ? initialize({ appId, runtime: 'browser' }, {
-      expectedIssuerOrigin: KloksLuth.DEFAULT_LUTH_URL,
-      authorize: async () => authClient?.getAuthHeaders() ?? {},
-    })
-  : { discover: unavailable, configuration: unavailable, invalidate: () => {} };
-
-function InitStatus({ message, retry }: { message: string; retry?: () => void }) {
-  return <section role="status" aria-live="polite" data-skipo-initializing="true">
-    <p>{message}</p>
-    {retry && <button type="button" onClick={retry}>Retry initialization</button>}
-  </section>;
-}
-
-function AuthenticatedUser({ auth }: { auth: any }) {
-  const [activeWorkspace, setActiveWorkspace] = useState<WorkspaceRecord | null>(null);
+function AuthenticatedUser({ auth }: { auth: ApplicationOidcAuth }) {
   const [workspaces, setWorkspaces] = useState<WorkspaceRecord[]>([]);
-  const [phase, setPhase] = useState<'configuring'|'ready'|'denied'|'unavailable'>('configuring');
-  const [retryCount, setRetryCount] = useState(0);
-  const principal = auth.user?.id;
+  const [activeWorkspace, setActiveWorkspace] = useState<WorkspaceRecord | null>(null);
+  const [error, setError] = useState('');
   useEffect(() => {
-    let active = true;
-    setPhase('configuring');
-    void initializer.configuration().then(config => {
-      if (!active) return;
-      setPhase(principal && config.principal.userId === principal ? 'ready' : 'denied');
-    }).catch(error => {
-      if (active) setPhase(error?.code === 'AUTHORIZATION_DENIED' ? 'denied' : 'unavailable');
-    });
-    return () => { active = false; };
-  }, [principal, retryCount]);
-  if (phase !== 'ready') return <InitStatus message={
-    phase === 'configuring' ? 'Verifying Luth application configuration…' :
-    phase === 'denied' ? 'Application access denied.' : 'Configuration unavailable.'
-  } retry={phase === 'configuring' ? undefined : () => {
-    initializer.invalidate(); setRetryCount(n => n + 1);
-  }} />;
+    let current = true;
+    void luthFetch('/api/workspaces').then(async response => {
+      if (!response.ok) throw Error('WORKSPACE_DIRECTORY_UNAVAILABLE');
+      const data = await response.json();
+      if (!Array.isArray(data.workspaces)) throw Error('WORKSPACE_DIRECTORY_INVALID');
+      if (current) setWorkspaces(data.workspaces);
+    }).catch(() => { if (current) setError('Unable to load verified workspaces.'); });
+    return () => { current = false; };
+  }, [auth.user?.id]);
+  if (error) return <section role="alert">{error}</section>;
   if (!activeWorkspace) return <WorkspaceGate
-    workspaces={workspaces} userId={principal} currentUser={auth.user}
-    storageOptions={[{ id: 'memory', provider: 'memory', label: 'In-memory (ephemeral)' }]}
-    activeWorkspaceId={null} onSelectWorkspace={setActiveWorkspace}
-    onCreateWorkspace={async (input) => {
-      const workspace: WorkspaceRecord = {
-        id: 'ws-' + Date.now(),
-        title: input.name.trim(), name: input.name.trim(), description: input.description,
-        storageProvider: input.storageProvider || input.storage?.provider || 'memory',
-        storageConnectionId: input.storageConnectionId || input.storage?.connectionId,
-      };
-      setWorkspaces(current => [...current, workspace]);
-      setActiveWorkspace(workspace);
+    userId={auth.user?.id} currentUser={auth.user} workspaces={workspaces}
+    storageOptions={[]} activeWorkspaceId={null}
+    onSelectWorkspace={setActiveWorkspace}
+    onCreateWorkspace={async input => {
+      const response = await luthFetch('/api/workspaces', {
+        method: 'POST', headers: { 'content-type': 'application/json' }, body: JSON.stringify(input),
+      });
+      if (!response.ok) throw Error('WORKSPACE_CREATE_REJECTED');
+      const result = await response.json();
+      if (!result.workspace?.id) throw Error('WORKSPACE_CREATION_UNVERIFIED');
+      setWorkspaces(previous => [...previous, result.workspace]);
+      setActiveWorkspace(result.workspace);
     }}
-    onLogout={() => { setActiveWorkspace(null); initializer.invalidate(); void auth.signOut(); }}
+    onLogout={() => { setActiveWorkspace(null); void auth.signOut(); }}
     appName="__SKIPO_APP_NAME__" />;
   return <FrnlSemanticInputProvider value={{ workspace: activeWorkspace.id }}>
     <MainPage><div data-skipo-active-workspace={activeWorkspace.id} /></MainPage>
@@ -699,45 +579,16 @@ function AuthenticatedUser({ auth }: { auth: any }) {
 }
 
 export function App() {
-  const [phase, setPhase] = useState<'discovery'|'authentication'|'denied'|'unavailable'>('discovery');
-  const [retryCount, setRetryCount] = useState(0);
   const [guest, setGuest] = useState(false);
-  const guestWorkspace = useMemo(() => ({
-    id: 'ws-guest', title: 'Guest Session', name: 'Guest Session',
-    storageProvider: 'memory',
-  } as WorkspaceRecord), []);
-  useEffect(() => {
-    let active = true;
-    setPhase('discovery');
-    void initializer.discover().then(() => { if (active) setPhase('authentication'); })
-      .catch(error => {
-        if (active) setPhase(error?.code === 'APP_NOT_FOUND' || error?.code === 'UNTRUSTED_ISSUER'
-          ? 'denied' : 'unavailable');
-      });
-    return () => { active = false; };
-  }, [retryCount]);
-
   return <SkipoThemeProvider defaultTheme="dark">
-    {phase !== 'authentication' ? (
-      <InitStatus message={
-        phase === 'discovery' ? 'Connecting to Luth discovery…' :
-        phase === 'denied' ? 'Application registration denied.' : 'Discovery unavailable.'
-      } retry={phase === 'discovery' ? undefined : () => {
-        initializer.invalidate(); setRetryCount(n => n + 1);
-      }} />
-    ) : guest ? (
-      <FrnlSemanticInputProvider value={{ workspace: guestWorkspace.id }}>
-        <MainPage><div data-skipo-active-workspace={guestWorkspace.id} /></MainPage>
-      </FrnlSemanticInputProvider>
-    ) : (
-      <AuthPage onContinueAsGuest={() => setGuest(true)}
-        authenticatedContent={(auth: any) =>
-          <AuthenticatedUser key={auth.user?.id || 'unauthenticated'} auth={auth} />} />
-    )}
+    {guest ? <MainPage><div data-skipo-guest-session="true" /></MainPage> :
+      <LuthOidcGate appName="__SKIPO_APP_NAME__"
+        onContinueAsGuest={() => setGuest(true)}
+        authenticatedContent={auth => <AuthenticatedUser auth={auth} />} />}
   </SkipoThemeProvider>;
 }
 export default App;
-""".replace("__SKIPO_APP_NAME__", pascal).replace("__SKIPO_APP_ID__", app_name.lower().replace(" ", "-")),
+""".replace("__SKIPO_APP_NAME__", pascal),
             encoding="utf-8",
         )
         created.append(app_tsx)

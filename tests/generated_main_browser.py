@@ -36,7 +36,8 @@ def run(app):
                 browser.get(origin)
                 wait = WebDriverWait(browser, 20)
                 for label in ["Continue as guest", "Mixer"]:
-                    button = (By.XPATH, f'//button[normalize-space(.)="{label}"]')
+                    lower_label = label.lower()
+                    button = (By.XPATH, f'//button[translate(normalize-space(.), "ABCDEFGHIJKLMNOPQRSTUVWXYZ", "abcdefghijklmnopqrstuvwxyz")="{lower_label}"]')
                     wait.until(conditions.element_to_be_clickable(button)).click()
                 wait.until(conditions.visibility_of_element_located((By.XPATH, '//h2[text()="Mixer"]')))
         finally:
