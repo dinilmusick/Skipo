@@ -98,6 +98,7 @@ VALID_KLOKS_SUBPATHS = {
     "backend",
     "backend/client",
     "backend/krnl-services",
+    "backend/auth",
     "orchestrations",
     "contracts",
     "development",
