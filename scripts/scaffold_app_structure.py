@@ -172,8 +172,8 @@ export function WorkspaceGate(props: WorkspaceGateProps) {
         app_identity.parent.mkdir(parents=True, exist_ok=True)
         app_id = app_name.lower().replace(" ", "-")
         app_identity.write_text(
-            "/** Canonical immutable app ID, never taken from headers or origin. */\\n"
-            + f"export const SKIPO_APPLICATION_ID = {json.dumps(app_id)};\\n",
+            "/** Canonical immutable app ID, never taken from headers or origin. */\n"
+            + f"export const SKIPO_APPLICATION_ID = {json.dumps(app_id)};\n",
             encoding="utf-8",
         )
         created.append(app_identity)
