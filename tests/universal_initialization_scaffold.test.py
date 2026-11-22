@@ -12,10 +12,10 @@ VITE = ROOT / "scaffolds" / "vite" / "src" / "frontend" / "App.tsx"
 
 def test_vite_scaffold_discovery_precedes_auth_and_authorized_services():
     source = VITE.read_text(encoding="utf-8")
-    assert "createUniversalInitializationClient" in source
+    assert "createApplicationUniversalInitializationClient" in source
     assert "initializer.discover()" in source
     assert "initializer.configuration()" in source
-    assert source.index("initializer.discover()") < source.index("<LuthAuthPage")
+    assert source.index("initializer.discover()") < source.index("<LuthOidcGate")
     assert "phase === 'ready'" in source
     assert "Retry initialization" in source
     assert "@ultrst-armada/kloks/auth" in source
@@ -30,21 +30,22 @@ def test_generic_generator_requires_discovery_and_scoped_configuration(tmp_path)
     )
     assert completed.returncode == 0, completed.stdout + completed.stderr
     source = (target / "src/frontend/App.tsx").read_text(encoding="utf-8")
-    assert "createUniversalInitializationClient" in source
+    assert "createApplicationUniversalInitializationClient" in source
     assert "initializer.discover()" in source
     assert "initializer.configuration()" in source
     assert "Application registration denied." in source
     assert "Application access denied." in source
     assert "Retry initialization" in source
-    assert "appId = 'universaldemo'" in source
+    assert "SKIPO_APPLICATION_ID" in source
+    assert "universaldemo" in (target / "src/config/applicationIdentity.ts").read_text(encoding="utf-8")
     assert "SYSTEM_DATABASE_URL" not in source
 
 
 def test_scaffold_client_is_browser_only_and_legacy_bff_boundary_is_untouched():
     source = SCRIPT.read_text(encoding="utf-8")
-    assert "typeof window !== 'undefined'" in source
-    assert "authorize: async () => authClient?.getAuthHeaders() ?? {}" in source
-    assert "LuthAuthPage as FloksLuthAuthPage" in source
+    assert "createLuthAuthClient" not in source
+    assert "getAuthHeaders()" not in source
+    assert "LuthOidcGate" in source
     assert "createCanonicalApplicationOAuthBff" not in source
 
 def test_capability_registry_versions_match_generated_published_dependencies():
