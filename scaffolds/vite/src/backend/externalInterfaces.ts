@@ -11,6 +11,7 @@ import { getLuthSession } from './auth/luthSession.js';
 export function createAppExternalInterfaces(
   backend: BackendFacade = backendFacade,
   remoteStaticFacadeIds: readonly string[] = [],
+  env: Record<string,unknown> = {},
 ) {
   // The application chooses these IDs during server composition. Saved workflows
   // and request metadata must never populate this allowlist.
@@ -50,12 +51,14 @@ export function createAppExternalInterfaces(
   }
   const typedInputs = new Set(descriptors.filter(entry => entry.hasInputSchema).map(entry => entry.registration.id));
   const authenticate = async (request: Request) => {
-    const session = await getLuthSession(request);
+    const session = await getLuthSession(request,env);
     if (!session?.user?.id) return null;
     return {
       userId: String(session.user.id),
       sessionId: String(session.session?.id ?? ''),
-      roles: Array.isArray(session.user.roles) ? session.user.roles.map(String) : [],
+      // The identity response is not a role grant. Privileged operations
+      // remain denied until a separately verified target-side grant exists.
+      roles: [],
     };
   };
   async function executionBindings(request: Request) {
