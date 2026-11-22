@@ -47,3 +47,4 @@ jobs:
           pnpm typecheck
           pnpm build
 # Reverify generator environment, public auth subpath and published-package contracts
+# Reverify after removing legacy bearer import expectation in generated-source test
