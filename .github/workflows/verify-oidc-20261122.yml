@@ -46,3 +46,4 @@ jobs:
           node scripts/validate_luth_package_exports.mjs
           pnpm typecheck
           pnpm build
+# Reverify generator environment, public auth subpath and published-package contracts
