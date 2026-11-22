@@ -4,31 +4,31 @@
   "capabilities": {
     "auth": {
       "kind": "capability",
-      "description": "Canonical Luth authentication and Floks auth surface.",
+      "description": "Canonical Kloks first-party OIDC BFF and Floks inline login/registration/Google gate.",
       "dependencies": {
-        "@ultrst-armada/floks": "2.0.15",
-        "@ultrst-armada/kloks": "2.2.9"
+        "@ultrst-armada/floks": "2.0.17",
+        "@ultrst-armada/kloks": "3.0.10"
       },
       "providers": [
         {
           "package": "@ultrst-armada/floks",
           "surface": "auth",
-          "symbol": "LuthAuthPage"
+          "symbol": "LuthOidcGate"
         },
         {
           "package": "@ultrst-armada/kloks",
-          "surface": "backend/krnl-services",
-          "symbol": "AuthServiceFacade"
+          "surface": "backend/auth",
+          "symbol": "createCanonicalApplicationOAuthBff"
         }
       ],
       "generated": [
         {
           "path": "src/libraries/skipo/auth.ts",
-          "content": "export { LuthAuthPage } from '@ultrst-armada/floks/auth';\nexport { AuthServiceFacade } from '@ultrst-armada/kloks/backend/krnl-services';\n"
+          "content": "export { LuthOidcGate, AuthLoadingScreen } from '@ultrst-armada/floks/auth';\nexport { createCanonicalApplicationOAuthBff } from '@ultrst-armada/kloks/backend/auth';\n"
         },
         {
           "path": "src/frontend/pages/auth/page.tsx",
-          "content": "'use client';\n\nimport { LuthAuthPage } from '@ultrst-armada/floks/auth';\nimport { getSkipoApplicationId } from '../../../libraries/client/luthAuthClient.js';\n\nexport default function AuthPage() {\n  return (\n    <LuthAuthPage\n      ecosystemId=\"ultrst-armada\"\n      applicationId={getSkipoApplicationId()}\n      appName=\"SKIPO APP\"\n      onAuthenticated={() => window.location.assign('/')}\n    />\n  );\n}\n"
+          "content": "'use client';\nimport { LuthOidcGate } from '@ultrst-armada/floks/auth';\nexport default function AuthPage() { return <LuthOidcGate appName='SKIPO APP' authenticatedContent={<p role='status'>Restoring verified workspace…</p>} />; }\n"
         }
       ],
       "safeRetire": [
@@ -79,8 +79,8 @@
       "kind": "capability",
       "description": "Canonical workspace selection and workspace service.",
       "dependencies": {
-        "@ultrst-armada/floks": "2.0.15",
-        "@ultrst-armada/kloks": "2.2.9"
+        "@ultrst-armada/floks": "2.0.17",
+        "@ultrst-armada/kloks": "3.0.10"
       },
       "providers": [
         {
@@ -147,7 +147,7 @@
       "kind": "service",
       "description": "Canonical workspace storage service.",
       "dependencies": {
-        "@ultrst-armada/kloks": "2.2.9"
+        "@ultrst-armada/kloks": "3.0.10"
       },
       "providers": [
         {
@@ -197,7 +197,7 @@
       "kind": "service",
       "description": "Canonical MIDI service.",
       "dependencies": {
-        "@ultrst-armada/kloks": "2.2.9"
+        "@ultrst-armada/kloks": "3.0.10"
       },
       "providers": [
         {
@@ -252,7 +252,7 @@
       "kind": "ui",
       "description": "Canonical Floks settings primitive.",
       "dependencies": {
-        "@ultrst-armada/floks": "2.0.15"
+        "@ultrst-armada/floks": "2.0.17"
       },
       "providers": [
         {
@@ -310,7 +310,7 @@
       "kind": "ui",
       "description": "Canonical Floks settings/account surface.",
       "dependencies": {
-        "@ultrst-armada/floks": "2.0.15"
+        "@ultrst-armada/floks": "2.0.17"
       },
       "providers": [
         {
@@ -363,7 +363,7 @@
       "kind": "ui",
       "description": "Canonical Floks application navigation primitives.",
       "dependencies": {
-        "@ultrst-armada/floks": "2.0.15"
+        "@ultrst-armada/floks": "2.0.17"
       },
       "providers": [
         {
@@ -423,7 +423,7 @@
       "kind": "ui",
       "description": "Canonical graph/canvas primitives from Floks.",
       "dependencies": {
-        "@ultrst-armada/floks": "2.0.15"
+        "@ultrst-armada/floks": "2.0.17"
       },
       "providers": [
         {
@@ -499,16 +499,16 @@
   "applicationState": {
     "framework": {
       "name": "skipo",
-      "version": "1.3.2",
+      "version": "1.3.3",
       "owner": "skipo",
       "lifecycle": "canonical"
     },
     "dependencies": {
-      "@dinilmusick/gutts": "2.2.5",
+      "@dinilmusick/gutts": "2.2.6",
       "@ultrst-armada/krnl": "^1.0.31",
       "@ultrst-armada/frnlts": "0.5.27",
-      "@ultrst-armada/kloks": "2.2.9",
-      "@ultrst-armada/floks": "2.0.15"
+      "@ultrst-armada/kloks": "3.0.10",
+      "@ultrst-armada/floks": "2.0.17"
     },
     "ownership": {
       "applicationComposition": "skipo",
