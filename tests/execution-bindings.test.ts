@@ -26,7 +26,7 @@ function setup(create: (service: ServiceFacade) => ReturnType<typeof createAppEx
     functionalities: { double: { inputSchema, outputSchema, execute } },
   });
   const authenticate = vi.fn(async () => Response.json({
-    authenticated: true, user: { id: 'verified', roles: ['editor'] }, session: { id: 'session', expiresAt: new Date(Date.now()+3600_000).toISOString() },
+    authenticated: true, user: { id: 'verified', email: 'verified@example.test', name: 'Verified', roles: ['editor'] }, session: { id: 'session', expiresAt: new Date(Date.now()+3600_000).toISOString() },
   }));
   vi.stubGlobal('fetch', authenticate);
   return { app: create(service), execute, authenticate };
