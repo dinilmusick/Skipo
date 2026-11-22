@@ -45,7 +45,7 @@ export async function fetchHandler(request: Request, env: Env = {}): Promise<Res
     if (sharedResponse.status !== 404) return sharedResponse;
   }
 
-  const auth = await authenticateLuthRequest(request);
+  const auth = await authenticateLuthRequest(request,env);
   if (auth.status) return json({ success: false, error: auth.error || 'Authentication required.' }, auth.status);
   request = auth.request || request;
   const userId = request.headers.get('x-user-id');
