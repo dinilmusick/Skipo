@@ -48,3 +48,13 @@ export async function authenticateLuthRequest(
   headers.set('x-app-id',SKIPO_APPLICATION_ID);
   return {request:new Request(request,{headers})};
 }
+
+/** General-purpose app-side guard for generated external interfaces. */
+export async function requireLuthSession(
+  request:Request,env:Record<string,unknown>={},
+) {
+  const session=await getLuthSession(request,env);
+  if(session?.authenticated && session.user?.id) return session;
+  throw Response.json({error:'AUTHENTICATION_REQUIRED'},{
+    status:401,headers:{'cache-control':'no-store'}});
+}
