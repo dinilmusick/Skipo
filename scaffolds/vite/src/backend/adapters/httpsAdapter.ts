@@ -1,5 +1,7 @@
 import { ecosystem } from '../ecosystem/AppEcosystem_Impure.js';
 import { handleUiSessionRequest } from '@ultrst-armada/kloks/backend/ui-session';
+import { handleSkipoApplicationOAuth } from '../auth/applicationOAuthBff.js';
+import { appId } from '../ecosystem/appIdentity_Pure.js';
 import { authenticateLuthRequest } from '../auth/luthSession.js';
 import { fetch as universalFetch } from '../../app.js';
 import {
@@ -28,6 +30,8 @@ function oauthNonceCookie(nonce: string, origin: string, clear = false): string 
 
 
 export async function fetchHandler(request: Request, env: Env = {}): Promise<Response> {
+  const oauth = await handleSkipoApplicationOAuth(request, env);
+  if (oauth) return oauth;
   await ecosystem.observe(env);
   const invocation = await ecosystem.handle(request, env);
   if (invocation) return invocation;
@@ -45,11 +49,11 @@ export async function fetchHandler(request: Request, env: Env = {}): Promise<Res
     if (sharedResponse.status !== 404) return sharedResponse;
   }
 
-  const auth = await authenticateLuthRequest(request);
+  const auth = await authenticateLuthRequest(request, env);
   if (auth.status) return json({ success: false, error: auth.error || 'Authentication required.' }, auth.status);
   request = auth.request || request;
   const userId = request.headers.get('x-user-id');
-  const uiSession = await handleUiSessionRequest(request, { appId: 'skipo', principalId: userId || '', env });
+  const uiSession = await handleUiSessionRequest(request, { appId, principalId: userId || '', env });
   if (uiSession) return uiSession;
   if (!userId) return json({ success: false, error: 'Verified Luth identity required.' }, 401);
 
