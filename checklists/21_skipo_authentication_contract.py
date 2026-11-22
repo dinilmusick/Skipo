@@ -12,7 +12,7 @@ from pathlib import Path
 # patch/minor versions inside each compatible caret range.
 PACKAGE_BASELINE = {
     "@dinilmusick/gutts": "^2.2.6",
-    "@ultrst-armada/kloks": "^3.0.11",
+    "@ultrst-armada/kloks": "^3.0.12",
     "@ultrst-armada/floks": "^2.0.17",
     "@ultrst-armada/frnlts": "^0.5.23",
     "@ultrst-armada/krnl": "^1.0.25",

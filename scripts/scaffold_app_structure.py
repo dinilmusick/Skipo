@@ -72,7 +72,7 @@ def scaffold_structure(target_root: Path, app_name: str) -> List[Path]:
                 "@neondatabase/serverless": "^1.1.0",
                 "@ultrst-armada/floks": "2.0.17",
                 "@ultrst-armada/frnlts": "0.5.23",
-                "@ultrst-armada/kloks": "3.0.11",
+                "@ultrst-armada/kloks": "3.0.12",
                 "@ultrst-armada/krnl": "^1.0.25",
                 "react": "^19.0.1",
                 "react-dom": "^19.0.1",

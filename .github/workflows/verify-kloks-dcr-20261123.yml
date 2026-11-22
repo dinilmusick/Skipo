@@ -1,0 +1,46 @@
+name: Verify Skipo public DCR release and refresh exact pnpm lockfiles
+on:
+  push:
+    paths:
+      - '.github/workflows/verify-kloks-dcr-20261123.yml'
+permissions:
+  contents: write
+jobs:
+  verify:
+    if: github.ref == 'refs/heads/fix/kloks-open-oauth-dcr-20261123'
+    runs-on: ubuntu-latest
+    timeout-minutes: 30
+    steps:
+      - uses: actions/checkout@v4
+        with: {persist-credentials: true}
+      - uses: pnpm/action-setup@v4
+        with: {version: 10.33.0}
+      - uses: actions/setup-node@v4
+        with: {node-version: 22}
+      - uses: actions/setup-python@v5
+        with: {python-version: '3.12'}
+      - name: Refresh exact root and Vite scaffold pnpm locks from npm registry
+        run: |
+          set -euo pipefail
+          pnpm install --lockfile-only --ignore-scripts --no-frozen-lockfile
+          pnpm --dir scaffolds/vite install --lockfile-only --ignore-scripts --no-frozen-lockfile
+          if ! git diff --quiet -- pnpm-lock.yaml scaffolds/vite/pnpm-lock.yaml; then
+            git config user.name 'github-actions[bot]'
+            git config user.email '41898282+github-actions[bot]@users.noreply.github.com'
+            git add pnpm-lock.yaml scaffolds/vite/pnpm-lock.yaml
+            git commit -m 'chore(auth): lock verified Kloks 3.0.12 DCR artifact'
+            git push origin HEAD:fix/kloks-open-oauth-dcr-20261123
+          fi
+      - name: Verify generated auth and compiler boundaries
+        run: |
+          set -euo pipefail
+          python3 -m pip install -q pytest
+          pnpm install --frozen-lockfile --ignore-scripts
+          python3 -m pytest -q --import-mode=importlib tests/authentication_scaffold.test.py tests/universal_initialization_scaffold.test.py
+          python3 checklists/21_skipo_authentication_contract.py .
+          node scripts/validate_luth_package_exports.mjs
+          pnpm run typecheck
+          pnpm run build
+          bash tests/smoke_published_cli.sh
+
+# Retry after verified Kloks 3.0.12 release and registry propagation
