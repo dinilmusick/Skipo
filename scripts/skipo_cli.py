@@ -160,7 +160,7 @@ def _populate_create_project(name: str, target: Path, framework: str) -> int:
     source = SCAFFOLDS / framework
     target.mkdir(parents=True, exist_ok=True)
     for item in source.iterdir():
-        if item.name in {".git", ".skipo", ".npmignore", "skipo-gitignore.template"}:
+        if item.name in {".git", ".skipo", ".npmignore", "skipo-gitignore.template", "node_modules", "dist"}:
             continue
         dest = target / item.name
         shutil.copytree(item, dest) if item.is_dir() else shutil.copy2(item, dest)
