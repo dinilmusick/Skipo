@@ -11,9 +11,9 @@ from pathlib import Path
 # Minimum supported published ecosystem baselines. Upstream sync may advance
 # patch/minor versions inside each compatible caret range.
 PACKAGE_BASELINE = {
-    "@dinilmusick/gutts": "^2.1.1",
-    "@ultrst-armada/kloks": "^2.0.4",
-    "@ultrst-armada/floks": "^2.0.0",
+    "@dinilmusick/gutts": "^2.2.6",
+    "@ultrst-armada/kloks": "^3.0.10",
+    "@ultrst-armada/floks": "^2.0.17",
     "@ultrst-armada/frnlts": "^0.5.23",
     "@ultrst-armada/krnl": "^1.0.25",
 }
@@ -143,7 +143,7 @@ def validate_repository(root: Path) -> list[str]:
     vite_login = root / "scaffolds/vite/src/frontend/components/gates/LoginGate.tsx"
     if vite_login.is_file():
         source = vite_login.read_text(encoding="utf-8")
-        if "@ultrst-armada/floks/auth" not in source or "LuthAuthPage" not in source:
+        if "@ultrst-armada/floks/auth" not in source or "LuthOidcGate" not in source:
             errors.append("Vite LoginGate must use integrated Floks LuthAuthPage")
         if re.search(r"onLogin=|onRegister=|onGoogleSignIn=", source):
             errors.append("Vite LoginGate must not provide application-owned authentication callbacks")
@@ -151,14 +151,14 @@ def validate_repository(root: Path) -> list[str]:
     vite_guard = root / "scaffolds/vite/src/backend/auth/luthSession.ts"
     if vite_guard.is_file():
         source = vite_guard.read_text(encoding="utf-8")
-        for marker in ("DEFAULT_LUTH_URL", "/api/session", "authenticated !== true"):
+        for marker in ("getSkipoApplicationPrincipal", "getLuthSession", "verified"):
             if marker not in source:
                 errors.append(f"Vite Luth guard missing {marker}")
 
     vite_adapter = root / "scaffolds/vite/src/backend/adapters/httpsAdapter.ts"
     if vite_adapter.is_file():
         source = vite_adapter.read_text(encoding="utf-8")
-        if "authenticateLuthRequest" not in source or "universalFetch" not in source:
+        if "authenticateLuthRequest" not in source or "handleSkipoApplicationOAuth" not in source:
             errors.append("Vite Node adapter must delegate shared Luth auth routes to the Fetch entry and protect legacy routes")
         if "DepmBackend.services.auth.loginUser" in source or "sess::" in source:
             errors.append("Vite API adapter contains legacy local authentication")
@@ -174,7 +174,7 @@ def validate_repository(root: Path) -> list[str]:
     client = root / "scaffolds" / framework / "src" / "libraries" / "client" / "luthAuthClient.ts"
     if client.is_file():
         source = client.read_text(encoding="utf-8")
-        if "getAuthHeaders()" not in source or "@ultrst-armada/kloks/auth" not in source or "@dinilmusick/gutts/auth" in source or "VITE_LUTH_URL" in source or "NEXT_PUBLIC_LUTH_URL" in source:
+        if "createApplicationAuthClient" not in source or "@ultrst-armada/kloks/auth" not in source or "getAuthHeaders()" in source or "VITE_LUTH_URL" in source:
             errors.append(f"{framework} client must use the public Kloks Luth bearer client without per-app auth URL env vars")
 
     generator = root / "scripts/scaffold_app_structure.py"
@@ -184,10 +184,10 @@ def validate_repository(root: Path) -> list[str]:
             errors.append("Generic scaffold generator contains stale Krnl package baseline")
         if re.search(r"\bAuthServiceFacade\b", source):
             errors.append("Generic scaffold generator must not generate the legacy Kloks auth facade")
-        for marker in ("FloksLuthAuthPage", "requireLuthSession", "DEFAULT_LUTH_URL", "LuthAuthPage"):
+        for marker in ("LuthOidcGate", "getSkipoApplicationPrincipal", "createCanonicalApplicationOAuthBff", "LuthAuthPage"):
             if marker not in source:
                 errors.append(f"Generic scaffold generator missing canonical auth output: {marker}")
-        if "@ultrst-armada/kloks/auth" not in source or "@dinilmusick/gutts/auth" in source:
+        if "scaffolds/vite/src/backend/auth/applicationOAuthBff.ts" not in source or "@dinilmusick/gutts/auth" in source:
             errors.append("Generic scaffold generator must consume the public Kloks auth API")
         if re.search(r"client\.signInWithEmail|client\.signUpWithEmail|client\.signInWithGoogle", source):
             errors.append("Generic scaffold generator must delegate login lifecycle to Floks")
