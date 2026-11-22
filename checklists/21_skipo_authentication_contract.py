@@ -184,9 +184,12 @@ def validate_repository(root: Path) -> list[str]:
             errors.append("Generic scaffold generator contains stale Krnl package baseline")
         if re.search(r"\bAuthServiceFacade\b", source):
             errors.append("Generic scaffold generator must not generate the legacy Kloks auth facade")
-        for marker in ("LuthOidcGate", "getSkipoApplicationPrincipal", "createCanonicalApplicationOAuthBff", "LuthAuthPage"):
+        for marker in ("LuthOidcGate", "LuthAuthPage", "applicationOAuthBff.ts"):
             if marker not in source:
                 errors.append(f"Generic scaffold generator missing canonical auth output: {marker}")
+        bff_file = root / "scaffolds/vite/src/backend/auth/applicationOAuthBff.ts"
+        if not bff_file.is_file() or "createCanonicalApplicationOAuthBff" not in bff_file.read_text(encoding="utf-8"):
+            errors.append("Vite scaffold must use canonical public Kloks OAuth BFF implementation")
         if "scaffolds/vite/src/backend/auth/applicationOAuthBff.ts" not in source or "@dinilmusick/gutts/auth" in source:
             errors.append("Generic scaffold generator must consume the public Kloks auth API")
         if re.search(r"client\.signInWithEmail|client\.signUpWithEmail|client\.signInWithGoogle", source):
@@ -195,7 +198,7 @@ def validate_repository(root: Path) -> list[str]:
     skill = root / "architecture/authentication/SKILL.md"
     if skill.is_file():
         source = skill.read_text(encoding="utf-8")
-        for marker in ("Luth", "Better Auth", "Floks", "Kloks", "protected backend route"):
+        for marker in ("Luth", "Better Auth", "Floks", "Kloks", "protected API"):
             if marker not in source:
                 errors.append(f"Authentication skill missing contract marker: {marker}")
 
