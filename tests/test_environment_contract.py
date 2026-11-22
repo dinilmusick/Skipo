@@ -61,7 +61,7 @@ class EnvironmentContractTests(unittest.TestCase):
         self.assertIn("missing_required", [x["classification"] for x in result["blocked_findings"]])
 
     def test_app_origin_only_is_sufficient_for_canonical_app_deployment(self):
-        (self.root / ".env.example").write_text("APP_URL=https://app.example\\n", encoding="utf-8")
+        (self.root / ".env.example").write_text("APP_URL=https://app.example\n", encoding="utf-8")
         result = env.verify(self.root)
         self.assertTrue(result["ok"], result)
 
