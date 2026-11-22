@@ -1,87 +1,82 @@
-import { afterEach, describe, expect, it, vi } from 'vitest';
+import {afterEach,describe,expect,it,vi} from 'vitest';
+import {authenticateLuthRequest,proxyLuthAuthRequest}
+  from '../scaffolds/vite/src/backend/auth/luthSession';
+import {SKIPO_APPLICATION_ID}
+  from '../scaffolds/vite/src/config/applicationIdentity';
 
-vi.mock('@ultrst-armada/kloks/auth', () => ({
-  DEFAULT_LUTH_URL: 'https://luth.example.test',
-}));
+const origin='https://app.example.test';
+const env={APP_URL:origin};
+const envelope='s1.'+'a'.repeat(16)+'.'+'b'.repeat(64);
+const cookie='__Host-ultrst_oidc_session='+envelope;
 
-import { authenticateLuthRequest, proxyLuthAuthRequest } from '../scaffolds/vite/src/backend/auth/luthSession';
+afterEach(()=>vi.unstubAllGlobals());
 
-const originalFetch = globalThis.fetch;
-afterEach(() => {
-  globalThis.fetch = originalFetch;
-  vi.restoreAllMocks();
-});
-
-describe('Skipo Vite canonical Luth boundary', () => {
-  it('rejects requests without a Luth credential', async () => {
-    const fetchMock = vi.fn();
-    globalThis.fetch = fetchMock as typeof fetch;
-    const result = await authenticateLuthRequest(new Request('https://app.example.test/api/workspaces'));
+describe('Skipo Vite official HttpOnly Luth OAuth boundary',()=>{
+  it('rejects missing credentials before network access',async()=>{
+    const sender=vi.fn();
+    vi.stubGlobal('fetch',sender);
+    const result=await authenticateLuthRequest(
+      new Request(origin+'/api/workspaces'),env);
     expect(result.status).toBe(401);
-    expect(fetchMock).not.toHaveBeenCalled();
+    expect(sender).not.toHaveBeenCalled();
   });
-
-  it('uses verified Luth identity instead of caller-controlled identity headers', async () => {
-    globalThis.fetch = vi.fn(async () => new Response(JSON.stringify({
-      authenticated: true,
-      user: { id: 'verified-user', email: 'verified@example.test' },
-    }), { status: 200 })) as typeof fetch;
-
-    const request = new Request('https://app.example.test/api/workspaces', {
-      headers: {
-        authorization: 'Bearer luth-session-token',
-        'x-user-id': 'attacker-user',
-        'x-user-role': 'admin',
-      },
+  it('gets the current registered principal from Luth, never request identity headers',async()=>{
+    const sender=vi.fn(async(input:RequestInfo|URL,init?:RequestInit)=>{
+      expect(String(input)).toContain('/api/app-session/v1/inspect');
+      expect(JSON.parse(String(init?.body))).toMatchObject({origin,envelope});
+      return Response.json({authenticated:true,
+        user:{id:'verified-user',email:'verified@example.test',name:'Verified'},
+        session:{id:'trusted-session',expiresAt:new Date(Date.now()+3600_000).toISOString()},
+      });
     });
-    const result = await authenticateLuthRequest(request);
+    vi.stubGlobal('fetch',sender);
+    const request=new Request(origin+'/api/workspaces',{
+      headers:{cookie,authorization:'Bearer attacker-input',
+        'x-user-id':'attacker-user','x-user-role':'admin','x-app-id':'attacker-app'},
+    });
+    const result=await authenticateLuthRequest(request,env);
     expect(result.status).toBeUndefined();
-    const headers = new Headers(result.request?.headers);
+    const headers=new Headers(result.request?.headers);
     expect(headers.get('x-user-id')).toBe('verified-user');
     expect(headers.get('x-user-email')).toBe('verified@example.test');
+    expect(headers.get('x-session-id')).toBe('trusted-session');
+    expect(headers.get('x-app-id')).toBe(SKIPO_APPLICATION_ID);
     expect(headers.get('x-user-role')).toBe('user');
+    expect(headers.get('authorization')).toBeNull();
+    expect(sender).toHaveBeenCalledTimes(1);
   });
-
-  it('does not authenticate static assets or public health requests', async () => {
-    const fetchMock = vi.fn();
-    globalThis.fetch = fetchMock as typeof fetch;
-    const asset = await authenticateLuthRequest(new Request('https://app.example.test/assets/app.js'));
-    const health = await authenticateLuthRequest(new Request('https://app.example.test/api/health'));
-    expect(asset.request).toBeDefined();
-    expect(health.request).toBeDefined();
-    expect(fetchMock).not.toHaveBeenCalled();
+  it('never authenticates static assets or health checks unnecessarily',async()=>{
+    const sender=vi.fn();
+    vi.stubGlobal('fetch',sender);
+    const a=await authenticateLuthRequest(new Request(origin+'/assets/app.js'),env);
+    const b=await authenticateLuthRequest(new Request(origin+'/api/health'),env);
+    expect(a.request).toBeDefined();
+    expect(b.request).toBeDefined();
+    expect(sender).not.toHaveBeenCalled();
   });
-
-  it('proxies compatibility login to Luth and binds the actual application host', async () => {
-    let target = '';
-    let headers: Headers | undefined;
-    globalThis.fetch = vi.fn(async (input: RequestInfo | URL, init?: RequestInit) => {
-      target = String(input);
-      headers = new Headers(init?.headers);
-      return new Response(JSON.stringify({ ok: true }), {
-        status: 200,
-        headers: { 'content-type': 'application/json', 'set-auth-token': 'luth-token' },
-      });
-    }) as typeof fetch;
-
-    const request = new Request('https://app.example.test/api/auth/login', {
-      method: 'POST',
-      headers: { 'content-type': 'application/json', origin: 'https://app.example.test' },
-      body: JSON.stringify({ email: 'user@example.test', password: 'not-real' }),
+  it('does not restore a legacy login proxy or expose bearer tokens',async()=>{
+    const sender=vi.fn();
+    vi.stubGlobal('fetch',sender);
+    const request=new Request(origin+'/api/auth/login',{
+      method:'POST',headers:{'content-type':'application/json',origin},
+      body:JSON.stringify({email:'user@example.test',password:'not-real'}),
     });
-    const response = await proxyLuthAuthRequest(request);
-    expect(target).toBe('https://luth.example.test/api/auth/sign-in/email');
-    expect(headers?.get('x-app-id')).toBe('app.example.test');
-    expect(response?.status).toBe(200);
-    expect(response?.headers.get('set-auth-token')).toBe('luth-token');
+    const response=await proxyLuthAuthRequest(request);
+    expect(response?.status).toBe(404);
+    expect(await response?.json()).toEqual({error:'LEGACY_AUTH_ROUTE_DISABLED'});
+    expect(sender).not.toHaveBeenCalled();
   });
-
-  it('never provides application-local administrator login', async () => {
-    const fetchMock = vi.fn();
-    globalThis.fetch = fetchMock as typeof fetch;
-    const request = new Request('https://app.example.test/api/auth/admin/login', { method: 'POST' });
-    const response = await proxyLuthAuthRequest(request);
-    expect(response?.status).toBe(403);
-    expect(fetchMock).not.toHaveBeenCalled();
+  it('fails closed for old administrator login and unauthorized revoked session',async()=>{
+    const sender=vi.fn(async()=>Response.json({error:'expired'},{status:401}));
+    vi.stubGlobal('fetch',sender);
+    const forbidden=await proxyLuthAuthRequest(
+      new Request(origin+'/api/auth/admin/login',{method:'POST'}));
+    expect(forbidden?.status).toBe(404);
+    const rejected=await authenticateLuthRequest(new Request(
+      origin+'/api/workspaces',{headers:{cookie}}),env);
+    expect(rejected.status).toBe(401);
+    const mismatched=await authenticateLuthRequest(new Request(
+      origin+'/api/workspaces',{headers:{cookie}}),{APP_URL:'https://another.test'});
+    expect(mismatched.status).toBe(401);
   });
 });
