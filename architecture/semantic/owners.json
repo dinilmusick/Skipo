@@ -49,10 +49,11 @@
   ],
   "capabilities": {
     "auth": {
-      "replacement": "@ultrst-armada/floks (auth UI); @ultrst-armada/kloks/auth (service)",
+      "replacement": "@ultrst-armada/floks (auth UI); @ultrst-armada/kloks/auth (browser session); @ultrst-armada/kloks/backend/auth (server OAuth BFF)",
       "canonical": [
         "@ultrst-armada/floks",
         "@ultrst-armada/kloks/auth",
+        "@ultrst-armada/kloks/backend/auth",
         "@dinilmusick/gutts/auth"
       ],
       "rawSdks": [
