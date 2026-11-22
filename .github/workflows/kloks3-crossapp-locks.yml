@@ -17,14 +17,14 @@ jobs:
         with:
           ref: feat/skipo-kloks3-crossapp-20261122
           token: ${{ github.token }}
-      - name: Setup Node
-        uses: actions/setup-node@v5
-        with:
-          node-version: "22"
       - name: Install pnpm
         uses: pnpm/action-setup@v5
         with:
           version: 10.33.0
+      - name: Setup Node
+        uses: actions/setup-node@v5
+        with:
+          node-version: "22"
       - name: Regenerate official npm Kloks 3.0.8 root lock
         run: pnpm install --lockfile-only --ignore-scripts --no-frozen-lockfile
       - name: Regenerate generated app Vite lock
