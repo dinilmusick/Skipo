@@ -1,5 +1,5 @@
 import { externalInterfaces } from "./backend/UniversalBackend.js";
-import { proxyLuthAuthRequest } from "./backend/auth/luthSession.js";
+import { handleSkipoApplicationOAuth } from "./backend/auth/applicationOAuthBff.js";
 
 /**
  * Canonical Web-standard application entrypoint.
@@ -58,8 +58,8 @@ export async function fetch(
     return Response.json({ status: "ok", runtime: "fetch" }, { headers: cors });
   }
 
-  const authProxy = await proxyLuthAuthRequest(request);
-  if (authProxy) return authProxy;
+  const oauthResponse = await handleSkipoApplicationOAuth(request, env);
+  if (oauthResponse) return oauthResponse;
 
   const mcp = await externalInterfaces.mcp(request);
   if (mcp) return mcp;
