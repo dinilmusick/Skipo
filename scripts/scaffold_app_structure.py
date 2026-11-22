@@ -140,6 +140,13 @@ export function WorkspaceGate(props: WorkspaceGateProps) {
         workspace_gate_file.write_text(workspace_gate_content, encoding="utf-8")
         created.append(workspace_gate_file)
 
+    # Canonical deployment environment contract is part of every generated app.
+    env_example = target_root / ".env.example"
+    if not env_example.exists():
+        env_template = SKIPO_ROOT / "scaffolds/vite/.env.example"
+        env_example.write_text(env_template.read_text(encoding="utf-8"), encoding="utf-8")
+        created.append(env_example)
+
     # 1b. tsconfig.json
     tsconfig_file = target_root / "tsconfig.json"
     if not tsconfig_file.exists():
