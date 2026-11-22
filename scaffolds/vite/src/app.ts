@@ -1,5 +1,5 @@
 import { externalInterfaces } from "./backend/UniversalBackend.js";
-import { proxyLuthAuthRequest } from "./backend/auth/luthSession.js";
+import { proxyLuthAuthRequest, authenticateLuthRequest } from "./backend/auth/luthSession.js";
 import { createCanonicalApplicationOAuthBff } from '@ultrst-armada/kloks/backend/auth';
 import skipoConfig from '../skipo.config.json';
 import { SKIPO_APPLICATION_ID } from './config/applicationIdentity.js';
@@ -82,10 +82,16 @@ export async function fetch(
   const authProxy = await proxyLuthAuthRequest(request);
   if (authProxy) return authProxy;
 
-  const mcp = await externalInterfaces.mcp(request);
+  // All application API and MCP entrypoints require a verified, unexpired
+  // first-party Luth session before any user/workspace capability executes.
+  const verified = await authenticateLuthRequest(request, env);
+  if (verified.status) return Response.json({ error: verified.error || "AUTH_REQUIRED" }, {
+    status: verified.status, headers: { "cache-control": "no-store" } });
+  const scoped = verified.request ?? request;
+  const mcp = await externalInterfaces.mcp(scoped);
   if (mcp) return mcp;
 
-  const http = await externalInterfaces.http(request);
+  const http = await externalInterfaces.http(scoped);
   if (http) return http;
 
   return Response.json({ error: "Not Found" }, { status: 404, headers: cors });
