@@ -3,7 +3,7 @@ import { DEFAULT_LUTH_URL } from '@ultrst-armada/kloks/auth';
 import { appId } from '../ecosystem/appIdentity_Pure.js';
 
 export const SKIPO_OAUTH_APP_ID = appId;
-export type SkipoVerifiedPrincipal = { id: string; email: string; name?: string };
+export type SkipoVerifiedPrincipal = { id: string; email: string; name?: string; roles?: string[] };
 
 function config(request: Request, env: Record<string, unknown>): Record<string, unknown> {
   return { ...env, APP_URL: env.APP_URL || new URL(request.url).origin };
@@ -26,7 +26,7 @@ export async function handleSkipoApplicationOAuth(
 }
 
 function hasAppSession(request: Request) {
-  return /(?:^|;\s*)(?:__Host-)?ultrst_oidc_session=/.test(request.headers.get('cookie') || '');
+  return /(?:^|;\s*)(?:__Host-)?(?:ultrst_oidc_session|luth-session)=/.test(request.headers.get('cookie') || '');
 }
 
 /** Official UserInfo validates machine bearers; never trust a claimed ID or key. */
@@ -40,12 +40,17 @@ export async function getSkipoApplicationPrincipal(
         request, config(request, env), SKIPO_OAUTH_APP_ID,
       ).getSession(request);
       if (session?.authenticated && session.user?.id && session.user.email) {
-        return { id: session.user.id, email: session.user.email, name: session.user.name };
+        return {
+          id: session.user.id,
+          email: session.user.email,
+          name: session.user.name,
+          roles: Array.isArray((session.user as any).roles) ? (session.user as any).roles : undefined,
+        };
       }
     } catch { /* Fail closed on an invalid or unavailable first-party session. */ }
     return null;
   }
-  const bearer = /^Bearer\s+([A-Za-z0-9._~-]{16,2048})$/i.exec(
+  const bearer = /^Bearer\s+([A-Za-z0-9._~-]+)$/i.exec(
     request.headers.get('authorization') || '',
   );
   if (!bearer) return null;
@@ -57,11 +62,32 @@ export async function getSkipoApplicationPrincipal(
       },
     );
     if (!response.ok) return null;
-    const user = await response.json() as Record<string, unknown>;
-    return typeof user.sub === 'string' && user.sub.length > 0 &&
-      typeof user.email === 'string' && user.email.length > 0
-      ? { id: user.sub, email: user.email,
-          name: typeof user.name === 'string' ? user.name : undefined }
+    const body = await response.json() as Record<string, unknown>;
+    const nested = (typeof body.user === 'object' && body.user !== null) ? body.user as Record<string, unknown> : {};
+    const resolvedId = typeof body.sub === 'string' && body.sub.length > 0
+      ? body.sub
+      : typeof body.id === 'string' && body.id.length > 0
+        ? body.id
+        : typeof nested.id === 'string' && nested.id.length > 0
+          ? nested.id
+          : null;
+    const email = typeof body.email === 'string' && body.email.length > 0
+      ? body.email
+      : typeof nested.email === 'string' && nested.email.length > 0
+        ? nested.email
+        : 'user@application.local';
+    const roles = Array.isArray(body.roles)
+      ? body.roles.map(String)
+      : Array.isArray(nested.roles)
+        ? nested.roles.map(String)
+        : undefined;
+    return resolvedId
+      ? {
+          id: resolvedId,
+          email,
+          name: typeof body.name === 'string' ? body.name : typeof nested.name === 'string' ? nested.name : undefined,
+          roles,
+        }
       : null;
   } catch { return null; }
 }

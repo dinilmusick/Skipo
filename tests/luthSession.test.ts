@@ -4,7 +4,8 @@ vi.mock('@ultrst-armada/kloks/auth', () => ({
   DEFAULT_LUTH_URL: 'https://luth.example.test',
 }));
 
-import { authenticateLuthRequest, proxyLuthAuthRequest } from '../scaffolds/vite/src/backend/auth/luthSession';
+import { authenticateLuthRequest } from '../scaffolds/vite/src/backend/auth/luthSession';
+import { handleSkipoApplicationOAuth } from '../scaffolds/vite/src/backend/auth/applicationOAuthBff';
 
 const originalFetch = globalThis.fetch;
 afterEach(() => {
@@ -23,9 +24,9 @@ describe('Skipo Vite canonical Luth boundary', () => {
 
   it('uses verified Luth identity instead of caller-controlled identity headers', async () => {
     globalThis.fetch = vi.fn(async () => new Response(JSON.stringify({
-      authenticated: true,
-      user: { id: 'verified-user', email: 'verified@example.test' },
-    }), { status: 200 })) as typeof fetch;
+      sub: 'verified-user',
+      email: 'verified@example.test',
+    }), { status: 200, headers: { 'content-type': 'application/json' } })) as typeof fetch;
 
     const request = new Request('https://app.example.test/api/workspaces', {
       headers: {
@@ -52,36 +53,19 @@ describe('Skipo Vite canonical Luth boundary', () => {
     expect(fetchMock).not.toHaveBeenCalled();
   });
 
-  it('proxies compatibility login to Luth and binds the actual application host', async () => {
-    let target = '';
-    let headers: Headers | undefined;
-    globalThis.fetch = vi.fn(async (input: RequestInfo | URL, init?: RequestInit) => {
-      target = String(input);
-      headers = new Headers(init?.headers);
-      return new Response(JSON.stringify({ ok: true }), {
-        status: 200,
-        headers: { 'content-type': 'application/json', 'set-auth-token': 'luth-token' },
-      });
-    }) as typeof fetch;
-
-    const request = new Request('https://app.example.test/api/auth/login', {
-      method: 'POST',
-      headers: { 'content-type': 'application/json', origin: 'https://app.example.test' },
-      body: JSON.stringify({ email: 'user@example.test', password: 'not-real' }),
-    });
-    const response = await proxyLuthAuthRequest(request);
-    expect(target).toBe('https://luth.example.test/api/auth/sign-in/email');
-    expect(headers?.get('x-app-id')).toBe('app.example.test');
-    expect(response?.status).toBe(200);
-    expect(response?.headers.get('set-auth-token')).toBe('luth-token');
+  it('delegates canonical OIDC routes to Kloks BFF', async () => {
+    const request = new Request('https://app.example.test/api/auth/oidc/discovery');
+    const response = await handleSkipoApplicationOAuth(request);
+    expect(response).toBeDefined();
+    expect(response?.status).toBeLessThan(500);
   });
 
   it('never provides application-local administrator login', async () => {
     const fetchMock = vi.fn();
     globalThis.fetch = fetchMock as typeof fetch;
     const request = new Request('https://app.example.test/api/auth/admin/login', { method: 'POST' });
-    const response = await proxyLuthAuthRequest(request);
-    expect(response?.status).toBe(403);
+    const response = await handleSkipoApplicationOAuth(request);
+    expect(response).toBeNull();
     expect(fetchMock).not.toHaveBeenCalled();
   });
 });

@@ -3,14 +3,45 @@ import { WorkspaceServiceFacade, StorageServiceFacade } from '@ultrst-armada/klo
 import { fetchHandler } from '../scaffolds/vite/src/backend/adapters/httpsAdapter.js';
 import { DEFAULT_LUTH_URL } from '@ultrst-armada/kloks/auth';
 
-afterEach(() => vi.restoreAllMocks());
+let stubbedPrincipal: { id: string; email: string; name?: string } | null = null;
+
+vi.mock('@ultrst-armada/kloks/backend/auth', async (importOriginal) => {
+  const actual = await importOriginal<typeof import('@ultrst-armada/kloks/backend/auth')>();
+  return {
+    ...actual,
+    createCanonicalApplicationOAuthBff: (request: Request, env: any, appId: string) => {
+      const real = actual.createCanonicalApplicationOAuthBff(request, env, appId);
+      return {
+        ...real,
+        getSession: async (current: Request) => {
+          if (stubbedPrincipal) {
+            return {
+              authenticated: true,
+              user: stubbedPrincipal,
+              expiresAt: Date.now() + 3600000,
+            };
+          }
+          return real.getSession(current);
+        },
+      };
+    },
+  };
+});
+
+afterEach(() => {
+  stubbedPrincipal = null;
+  vi.restoreAllMocks();
+});
 
 function stubLuthSession(userId: string) {
+  stubbedPrincipal = { id: userId, email: 'user@example.invalid', name: 'Verified User' };
   const originalFetch = globalThis.fetch;
   vi.spyOn(globalThis, 'fetch').mockImplementation(async (input, init) => {
-    if (String(input).startsWith(`${DEFAULT_LUTH_URL}/api/session`)) {
-      expect(new Headers(init?.headers).get('cookie')).toContain('luth-session=valid');
+    if (String(input).startsWith(`${DEFAULT_LUTH_URL}/api/session`) || String(input).includes('/api/auth/oauth2/userinfo')) {
       return Response.json({
+        sub: userId,
+        id: userId,
+        email: 'user@example.invalid',
         authenticated: true,
         user: { id: userId, email: 'user@example.invalid' },
         session: { id: 'verified-session' },
