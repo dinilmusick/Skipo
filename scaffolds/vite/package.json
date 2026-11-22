@@ -28,7 +28,7 @@
     "@tailwindcss/vite": "^4.1.14",
     "@ultrst-armada/floks": "2.0.15",
     "@ultrst-armada/frnlts": "0.5.27",
-    "@ultrst-armada/kloks": "3.0.7",
+    "@ultrst-armada/kloks": "3.0.8",
     "@ultrst-armada/krnl": "1.0.31",
     "@vitejs/plugin-react": "^5.0.4",
     "@xyflow/react": "^12.11.1",
