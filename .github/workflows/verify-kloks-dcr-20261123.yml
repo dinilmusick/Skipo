@@ -42,3 +42,5 @@ jobs:
           pnpm run typecheck
           pnpm run build
           bash tests/smoke_published_cli.sh
+
+# Retry after verified Kloks 3.0.12 release and registry propagation
