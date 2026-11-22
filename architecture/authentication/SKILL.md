@@ -29,7 +29,7 @@ Skipo app identity and protected workspace composition
    access to verified workspaces.
 8. Workspace records come from a service/data source; no placeholder workspace
    can be treated as persistent success.
-9. Public package baseline: GutTS **2.2.6**, Kloks **3.0.11**, Floks **2.0.17**.
+9. Public package baseline: GutTS **2.2.6**, Kloks **3.0.12**, Floks **2.0.17**.
 10. Real tests must cover cross-origin requests, callback and session protection,
    Google initiation, inline account creation, workspace gating, and sign-out.
 
