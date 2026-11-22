@@ -1,4 +1,5 @@
-import { externalInterfaces } from "./backend/UniversalBackend.js";
+import { backendFacade } from "./backend/UniversalBackend.js";
+import { createAppExternalInterfaces } from "./backend/externalInterfaces.js";
 import { proxyLuthAuthRequest, authenticateLuthRequest } from "./backend/auth/luthSession.js";
 import { createCanonicalApplicationOAuthBff } from '@ultrst-armada/kloks/backend/auth';
 import skipoConfig from '../skipo.config.json';
@@ -88,10 +89,13 @@ export async function fetch(
   if (verified.status) return Response.json({ error: verified.error || "AUTH_REQUIRED" }, {
     status: verified.status, headers: { "cache-control": "no-store" } });
   const scoped = verified.request ?? request;
-  const mcp = await externalInterfaces.mcp(scoped);
+  // Bind the current APP_URL and verified session to this one request.
+  // Never trust request identity headers or a process-global auth context.
+  const scopedInterfaces = createAppExternalInterfaces(backendFacade, [], env);
+  const mcp = await scopedInterfaces.mcp(scoped);
   if (mcp) return mcp;
 
-  const http = await externalInterfaces.http(scoped);
+  const http = await scopedInterfaces.http(scoped);
   if (http) return http;
 
   return Response.json({ error: "Not Found" }, { status: 404, headers: cors });
