@@ -53,3 +53,19 @@ def test_workspace_types_do_not_contain_provider_secrets():
                       "googleRedirectUri", "b2ApplicationKey", "s3SecretAccessKey",
                       "supabaseServiceKey"):
         assert forbidden not in types.split("export type DatabaseEngine")[0]
+
+def test_minimal_generator_has_live_floks_storage_gateway(tmp_path):
+    target = tmp_path / "GatewayApp"
+    result = subprocess.run(
+        [sys.executable, str(ROOT / "scripts/scaffold_app_structure.py"),
+         str(target), "--name", "GatewayApp"],
+        cwd=ROOT, capture_output=True, text=True,
+    )
+    assert result.returncode == 0, result.stdout + result.stderr
+    gate = (target / "src/frontend/components/gates/WorkspaceGate.tsx").read_text()
+    app = (target / "src/frontend/App.tsx").read_text()
+    assert "createKloksWorkspaceStorageService" in gate
+    assert "/api/auth/storage/invoke" in gate
+    assert "/api/auth/workspaces" in gate
+    assert "storageOptions={[]}" not in app
+    assert "workspaces={workspaces}" not in app

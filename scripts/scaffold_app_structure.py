@@ -98,45 +98,16 @@ def scaffold_structure(target_root: Path, app_name: str) -> List[Path]:
     workspace_gate_dir.mkdir(parents=True, exist_ok=True)
     workspace_gate_file = workspace_gate_dir / "WorkspaceGate.tsx"
     if not workspace_gate_file.exists():
-        workspace_gate_content = """import React from 'react';
-import {
-  WorkspaceTilesMenu,
-  type WorkspaceCreateInput,
-  type WorkspaceRecord,
-  type WorkspaceStorageOption,
-} from '@ultrst-armada/floks/ui';
-
-export interface WorkspaceGateProps {
-  workspaces: WorkspaceRecord[];
-  userId?: string;
-  currentUser?: { id: string; email?: string; name?: string; username?: string } | null;
-  storageOptions?: WorkspaceStorageOption[];
-  onManageStorage?: () => void;
-  activeWorkspaceId?: string | null;
-  onSelectWorkspace: (workspace: WorkspaceRecord) => void;
-  onCreateWorkspace: (input: WorkspaceCreateInput) => Promise<void> | void;
-  onDeleteWorkspace?: (workspaceId: string) => Promise<void> | void;
-  onLogout?: () => void;
-  appName?: string;
-}
-
-export function WorkspaceGate(props: WorkspaceGateProps) {
-  return <WorkspaceTilesMenu
-    workspaces={props.workspaces}
-    userId={props.userId || props.currentUser?.id}
-    currentUser={props.currentUser}
-    storageOptions={props.storageOptions}
-    onManageStorage={props.onManageStorage}
-    activeWorkspaceId={props.activeWorkspaceId}
-    onSelectWorkspace={props.onSelectWorkspace}
-    onCreateWorkspace={props.onCreateWorkspace}
-    onDeleteWorkspace={props.onDeleteWorkspace}
-    onLogout={props.onLogout}
-    appName={props.appName || 'SKIPO APP'}
-    mode="working-workspace"
-  />;
-}
-"""
+        # The Vite gate is the single Skipo-owned adapter around Floks; reuse
+        # it rather than generating a second incomplete workspace UI contract.
+        workspace_gate_content = (
+            (SKIPO_ROOT / "scaffolds/vite/src/frontend/components/gates/WorkspaceGate.tsx")
+            .read_text(encoding="utf-8")
+            .replace(
+                "from '../../../libraries/client/luthAuthClient.js'",
+                "from '../../pages/auth/luthFetch.js'",
+            )
+        )
         workspace_gate_file.write_text(workspace_gate_content, encoding="utf-8")
         created.append(workspace_gate_file)
 
@@ -447,18 +418,14 @@ function AuthenticatedUser({ auth }: { auth: ApplicationOidcAuth }) {
   const [error, setError] = useState('');
   useEffect(() => {
     let current = true;
-    void luthFetch('/api/workspaces').then(async response => {
-      if (!response.ok) throw Error('WORKSPACE_DIRECTORY_UNAVAILABLE');
-      const data = await response.json();
-      if (!Array.isArray(data.workspaces)) throw Error('WORKSPACE_DIRECTORY_INVALID');
-      if (current) setWorkspaces(data.workspaces);
-    }).catch(() => { if (current) setError('Unable to load verified workspaces.'); });
-    return () => { current = false; };
+    // The shared gate queries the canonical Luth-scoped Kloks workspace
+    // directory and authorized storage connections on each principal switch.
+    setWorkspaces([]);
+    setActiveWorkspace(null);
   }, [auth.user?.id]);
   if (error) return <section role="alert">{error}</section>;
   if (!activeWorkspace) return <WorkspaceGate
-    userId={auth.user?.id} currentUser={auth.user} workspaces={workspaces}
-    storageOptions={[]} activeWorkspaceId={null}
+    userId={auth.user?.id} currentUser={auth.user}
     onSelectWorkspace={setActiveWorkspace}
     onCreateWorkspace={async input => {
       const response = await luthFetch('/api/workspaces', {

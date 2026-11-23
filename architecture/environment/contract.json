@@ -1,24 +1,16 @@
 {
   "schema_version": 2,
-  "contract_version": "2.0.0",
+  "contract_version": "3.0.0",
   "canonical": {
     "required": [
-      "SYSTEM_DATABASE_URL",
       "APP_URL"
     ],
-    "optional": [
-      "SYSTEM_DATABASE_URL_2",
-      "SYSTEM_DATABASE_URL_3"
-    ]
+    "optional": []
   },
   "deprecated_aliases": {
     "DEPM_GATEWAY_DOMAIN": {
       "target": "APP_URL",
       "reason": "Legacy DEPM origin; replace only the variable name, never its value."
-    },
-    "SYSTEM_DATABASE_URL_1": {
-      "target": "SYSTEM_DATABASE_URL",
-      "reason": "Legacy primary database name; preserve its connection string."
     }
   },
   "runtime_platform": {

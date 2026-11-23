@@ -147,7 +147,7 @@ export async function startGoogleDriveAuthorization(
   const result = await broker.requestAuthorization({
     verifiedUserId: userId, applicationId: appId, returnTo: destination.toString(),
   });
-  const url = new URL(result?.authorizationUrl);
+  const url = new URL(result.authorizationUrl);
   const loopback = ['localhost', '127.0.0.1', '[::1]'].includes(url.hostname);
   // The broker start endpoint sets its own HttpOnly nonce before Google consent.
   if ((url.protocol !== 'https:' && !(url.protocol === 'http:' && loopback)) ||

@@ -13,7 +13,7 @@ class EnvironmentContractTests(unittest.TestCase):
     def setUp(self):
         self.temp = tempfile.TemporaryDirectory()
         self.root = Path(self.temp.name)
-        (self.root / ".env.example").write_text("SYSTEM_DATABASE_URL=postgres://example\nAPP_URL=https://default.example\n", encoding="utf-8")
+        (self.root / ".env.example").write_text("APP_URL=https://default.example\n", encoding="utf-8")
 
     def tearDown(self):
         self.temp.cleanup()
@@ -25,13 +25,13 @@ class EnvironmentContractTests(unittest.TestCase):
         return path
 
     def test_canonical_and_declared_platform_variables_are_allowed(self):
-        self.write(".env.local", "SYSTEM_DATABASE_URL=postgres://local\nAPP_URL=https://app.example\n")
+        self.write(".env.local", "APP_URL=https://app.example\n")
         self.write("src/runtime.ts", "const mode = process.env.NODE_ENV;\n")
         result = env.verify(self.root)
         self.assertTrue(result["ok"], result["errors"])
 
     def test_deprecated_alias_is_planned_and_migrated(self):
-        path = self.write(".env.production", "SYSTEM_DATABASE_URL=postgres://db\nDEPM_GATEWAY_DOMAIN=https://app.example\n")
+        path = self.write(".env.production", "DEPM_GATEWAY_DOMAIN=https://app.example\n")
         planned = env.plan(self.root)
         self.assertTrue(planned["ok"], planned["conflicts"])
         self.assertEqual(planned["actions"][0]["to"], "APP_URL")
@@ -47,7 +47,7 @@ class EnvironmentContractTests(unittest.TestCase):
         self.assertIn("process.env.APP_URL", path.read_text(encoding="utf-8"))
 
     def test_unknown_variable_fails_closed_without_mutation(self):
-        path = self.write(".env", "SYSTEM_DATABASE_URL=postgres://db\nUNDECLARED_PRIVATE_KEY=value\n")
+        path = self.write(".env", "UNDECLARED_PRIVATE_KEY=value\n")
         before = path.read_text(encoding="utf-8")
         result = env.repair(self.root, apply=True)
         self.assertFalse(result["ok"])
@@ -55,13 +55,13 @@ class EnvironmentContractTests(unittest.TestCase):
         self.assertEqual(path.read_text(encoding="utf-8"), before)
 
     def test_missing_required_variable_blocks_plan(self):
-        (self.root / ".env.example").write_text("APP_URL=https://app.example\n", encoding="utf-8")
+        (self.root / ".env.example").write_text("# missing canonical origin\n", encoding="utf-8")
         result = env.plan(self.root)
         self.assertFalse(result["ok"])
         self.assertIn("missing_required", [x["classification"] for x in result["blocked_findings"]])
 
     def test_conflicting_alias_and_canonical_values_are_not_overwritten(self):
-        path = self.write(".env", "SYSTEM_DATABASE_URL=postgres://db\nDEPM_GATEWAY_DOMAIN=https://old.example\nAPP_URL=https://new.example\n")
+        path = self.write(".env", "DEPM_GATEWAY_DOMAIN=https://old.example\nAPP_URL=https://new.example\n")
         before = path.read_text(encoding="utf-8")
         result = env.repair(self.root, apply=True)
         self.assertFalse(result["ok"])
@@ -72,7 +72,7 @@ class EnvironmentContractTests(unittest.TestCase):
         path = self.write(
             ".github/workflows/deploy.yml",
             "env:\n"
-            "  SYSTEM_DATABASE_URL: postgres://db\n"
+            
             "  DEPM_GATEWAY_DOMAIN: https://old.example\n"
             "  APP_URL: https://new.example\n",
         )
@@ -85,8 +85,8 @@ class EnvironmentContractTests(unittest.TestCase):
         self.assertEqual(path.read_text(encoding="utf-8"), before)
 
     def test_scans_scaffolds_ci_and_environment_references(self):
-        self.write("scaffolds/vite/.env.example", "SYSTEM_DATABASE_URL=postgres://db\nDEPM_GATEWAY_DOMAIN=https://app.example\n")
-        self.write(".github/workflows/deploy.yml", "env:\n  SYSTEM_DATABASE_URL: " + chr(36) + "{{ secrets.SYSTEM_DATABASE_URL }}\n")
+        self.write("scaffolds/vite/.env.example", "DEPM_GATEWAY_DOMAIN=https://app.example\n")
+        self.write(".github/workflows/deploy.yml", "env:\n  APP_URL: " + chr(36) + "{{ vars.APP_URL }}\n")
         result = env.diagnose(self.root)
         paths = {x["path"] for x in result["findings"]}
         self.assertIn("scaffolds/vite/.env.example", paths)

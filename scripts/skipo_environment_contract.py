@@ -59,8 +59,8 @@ def load_contract() -> dict[str, Any]:
     required, optional = canonical.get("required"), canonical.get("optional")
     if not isinstance(required, list) or not isinstance(optional, list):
         raise ValueError("Canonical required and optional names must be lists")
-    if set(required) != {"SYSTEM_DATABASE_URL", "APP_URL"} or set(optional) != {"SYSTEM_DATABASE_URL_2", "SYSTEM_DATABASE_URL_3"}:
-        raise ValueError("Skipo application contract must contain exactly its four canonical names")
+    if set(required) != {"APP_URL"} or set(optional) != set():
+        raise ValueError("Ordinary Skipo applications may configure APP_URL only")
     all_names = required + optional
     groups = [data.get(k, {}) for k in ("deprecated_aliases", "runtime_platform", "internal_tooling")]
     if any(not isinstance(group, dict) for group in groups):
