@@ -19,7 +19,12 @@ jobs:
         run: |
           set -euo pipefail
           test "$(node -p "require('./package.json').dependencies['@ultrst-armada/kloks']")" = 3.0.14
-          npm view @ultrst-armada/kloks@3.0.14 version
+          # npm's mirror can lag behind a freshly signed trusted publish.
+          for attempt in $(seq 1 40); do
+            if npm view @ultrst-armada/kloks@3.0.14 version; then break; fi
+            if [ "$attempt" -eq 40 ]; then echo 'Kloks signed 3.0.14 release still unavailable' >&2; exit 1; fi
+            sleep 15
+          done
           pnpm install --lockfile-only --ignore-scripts --no-frozen-lockfile
           pnpm --dir scaffolds/vite install --lockfile-only --ignore-scripts --no-frozen-lockfile
           git config user.email '41898282+github-actions[bot]@users.noreply.github.com'
