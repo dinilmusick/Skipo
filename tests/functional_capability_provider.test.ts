@@ -63,7 +63,7 @@ describe('Vite Kloks HTTP adapter contracts', () => {
     expect(execute).toHaveBeenCalledWith('listWorkspaces', { userId: 'luth-principal', env: { WORKSPACE_APP_ID: 'my-app' } });
     await adapter.createWorkspace('luth-principal', { name: 'Created', storageProvider: 'local_fs' });
     expect(execute).toHaveBeenLastCalledWith('createWorkspace', {
-      userId: 'luth-principal', workspace: { name: 'Created', storage: { provider: 'local_fs' }, storageProvider: 'local_fs' }, env: { WORKSPACE_APP_ID: 'my-app' },
+      userId: 'luth-principal', workspace: { name: 'Created', storageProvider: 'local_fs' }, env: { WORKSPACE_APP_ID: 'my-app' },
     });
   });
 

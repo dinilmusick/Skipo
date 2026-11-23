@@ -13,7 +13,7 @@ def seed(root: Path, text: str) -> Path:
 
 
 def test_clean_canonical_environment(tmp_path):
-    seed(tmp_path, "APP_URL=https://example.test\\n".replace("\\n", "\n"))
+    seed(tmp_path, "SYSTEM_DATABASE_URL=postgres://example\\nAPP_URL=https://example.test\\n".replace("\\n", "\n"))
     assert diagnose(tmp_path)["ok"]
     assert verify(tmp_path)["ok"]
 

@@ -63,7 +63,6 @@ cat > "$temp/legacy-app/package.json" <<'JSON'
 }
 JSON
 cat > "$temp/legacy-app/.env.example" <<'ENV'
-SYSTEM_DATABASE_URL=
 APP_URL=http://localhost:3000
 ENV
 (cd "$temp/legacy-app" && npm install --package-lock-only --ignore-scripts --no-audit --no-fund >/dev/null)
