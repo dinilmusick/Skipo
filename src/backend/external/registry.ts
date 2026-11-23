@@ -38,11 +38,12 @@ function validateRegisteredSchema(schema: unknown, path: string, depth = 0): voi
     throw new ExternalInterfaceError("INVALID_REQUEST", path + " must be a bounded JSON Schema object.", 400);
   }
   const value = schema as Record<string, unknown>;
-  const allowed = new Set(["type", "properties", "required", "additionalProperties", "items", "enum", "minimum", "maximum", "minLength", "maxLength"]);
+  const allowed = new Set(["type", "description", "properties", "required", "additionalProperties", "items", "enum", "minimum", "maximum", "minLength", "maxLength"]);
   if (Object.keys(value).some(key => !allowed.has(key))) throw new ExternalInterfaceError("INVALID_REQUEST", path + " contains an unsupported JSON Schema keyword.", 400);
   if (!["object", "array", "string", "number", "integer", "boolean", "null"].includes(String(value.type))) {
     throw new ExternalInterfaceError("INVALID_REQUEST", path + " requires an explicit supported type.", 400);
   }
+  if (value.description !== undefined && typeof value.description !== "string") throw new ExternalInterfaceError("INVALID_REQUEST", path + " has invalid description.", 400);
   if (value.additionalProperties !== undefined && (value.type !== "object" || typeof value.additionalProperties !== "boolean")) {
     throw new ExternalInterfaceError("INVALID_REQUEST", path + " has invalid additionalProperties.", 400);
   }
