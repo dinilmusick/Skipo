@@ -55,3 +55,17 @@ For the application source and binding rules, return to
 [the SKIPO APPLICATION CONTRACT](../app-architecture/SKILL.md).
 The graph is a trust-boundary description, not proof of a live OAuth
 or storage deployment.
+
+
+## Google Drive broker and local-first lifecycle
+
+`Luth login → Floks Workspaces menu → select/create → Kloks local cache
+→ lazy hydration → local reads/writes → autosave → provider reconciliation`.
+
+One workspace belongs to exactly one application and verified user. A durable
+Google connection may be shared between workspaces, but each workspace saves
+its own chosen Drive root. Clones and backups are *not* extra workspace rows.
+The app must not request Google OAuth credentials, exchange codes, manage
+refresh tokens or implement a callback. Its Google start call is a broker
+handoff; unavailable broker capabilities fail closed. The system service
+supplies the server-only broker capability, not an app environment secret.

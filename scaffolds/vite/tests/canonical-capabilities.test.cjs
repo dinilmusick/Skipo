@@ -36,3 +36,35 @@ test('canonical auth page is generated from the capability registry', () => {
   assert.match(auth, /LuthOidcGate|LuthAuthPage/, 'generated auth must render canonical Floks page');
   assert.doesNotMatch(auth, /function LocalAuthPage|createLocalAuth/);
 });
+
+
+test('Google authorization is delegated to an authenticated system broker, not an app callback', () => {
+  const adapter = read('src/backend/adapters/httpsAdapter.ts');
+  const service = read('src/backend/storage/canonicalCapabilityRoutes.ts');
+  const backend = read('src/backend/AppBackend.ts');
+  assert.match(adapter, /startGoogleDriveAuthorization/);
+  assert.match(adapter, /'\/api\/storage\/google-drive\/callback'/);
+  assert.doesNotMatch(adapter, /completeGoogleDriveOAuth|skipo_google_drive_nonce|set-cookie/);
+  assert.match(service, /CANONICAL_GOOGLE_DRIVE_BROKER_UNAVAILABLE/);
+  assert.match(service, /verifiedUserId: userId/);
+  assert.match(service, /applicationId: appId/);
+  assert.doesNotMatch(backend, /GoogleDriveWorkspaceService|createGoogleDriveWorkspaceStorage/);
+});
+
+test('workspace file calls resolve provider and root from the authorized workspace', () => {
+  const service = read('src/backend/storage/canonicalCapabilityRoutes.ts');
+  assert.match(service, /scopedFileInput/);
+  assert.match(service, /rows\.workspaces\.find/);
+  assert.match(service, /owned\.storageConnectionId/);
+  assert.match(service, /owned\.googleRootFolderId/);
+  assert.match(service, /validRelativePath/);
+  assert.doesNotMatch(service, /getConnectionsWithSecrets/);
+});
+
+test('generated Vite application has APP_URL-only application configuration', () => {
+  const source = read('src/config/env.ts');
+  const example = read('.env.example');
+  assert.match(source, /APP_URL/);
+  assert.doesNotMatch(source, /SYSTEM_DATABASE_URL|GOOGLE_DRIVE_CLIENT_/);
+  assert.doesNotMatch(example, /SYSTEM_DATABASE_URL|GOOGLE_DRIVE_CLIENT_/);
+});

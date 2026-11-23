@@ -1,26 +1,10 @@
-/** Canonical Skipo application environment. Provider credentials belong to canonical services. */
-export interface AppEnv {
-  SYSTEM_DATABASE_URL: string;
-  SYSTEM_DATABASE_URL_2?: string;
-  SYSTEM_DATABASE_URL_3?: string;
-  APP_URL: string;
-}
+/** Ordinary Skipo applications configure only their public APP_URL.
+ * Database and storage credentials belong to the Luth/Kloks/SRKL system service. */
+export interface AppEnv { APP_URL: string }
 
 export function getAppEnv(): AppEnv {
-  if (typeof process === 'undefined' || !process.env) {
-    throw new Error('Skipo application environment requires server runtime configuration');
+  if (typeof process === 'undefined' || !process.env?.APP_URL) {
+    throw new Error('APP_URL is required for this Skipo application.');
   }
-  const SYSTEM_DATABASE_URL = process.env.SYSTEM_DATABASE_URL;
-  const APP_URL = process.env.APP_URL;
-  if (!SYSTEM_DATABASE_URL || !APP_URL) {
-    throw new Error('Missing required Skipo application environment variables');
-  }
-  return {
-    SYSTEM_DATABASE_URL,
-    SYSTEM_DATABASE_URL_2: process.env.SYSTEM_DATABASE_URL_2,
-    SYSTEM_DATABASE_URL_3: process.env.SYSTEM_DATABASE_URL_3,
-    APP_URL,
-  };
+  return { APP_URL: new URL(process.env.APP_URL).toString() };
 }
-
-export { resolveSystemDatabaseUrl } from '@ultrst-armada/kloks/backend';

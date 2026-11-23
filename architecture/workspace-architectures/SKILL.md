@@ -98,3 +98,24 @@ Every Skipo scaffold and the minimal scaffold generator MUST ship the Floks
 workspace gate and connect the current user's authorized storage connections
 to it. Changes to the dialogue's presentation or creation contract are made in
 Floks first and consumed through its published package version.
+
+
+## 8. Central Google Drive broker contract (mandatory)
+
+Luth verifies the principal; a single system-owned Kloks/SRKL broker owns the
+Google callback, OAuth client configuration, nonce cookie, signed state and
+encrypted tokens. An application receives a validated *broker start handoff*
+and may later list owner-scoped public connection metadata. It never performs
+OAuth token exchange or stores a provider token.
+
+Each workspace stores an opaque `storageConnectionId` and its own
+`googleRootFolderId`. Selecting a folder must not update the shared connection.
+All cloud file operations resolve the workspace within the verified Luth
+principal and application, and source connection/folder/bucket from its
+persistent record, not from request JSON. Fail closed if the system broker is
+unavailable; do not present Google authorization as connected/available.
+
+Ordinary generated cloud app configuration is `APP_URL` alone. System secrets
+are provisioned on the authoritative Luth/Kloks/SRKL service, never as app env
+variables. The app's browser uses Floks UI and a same-origin, authenticated
+Kloks capability gateway; Node and Worker adapters share its Fetch contract.
