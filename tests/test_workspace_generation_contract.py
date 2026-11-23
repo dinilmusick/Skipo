@@ -31,7 +31,7 @@ def managed_digest(app: Path):
 
 def test_create_and_double_update_preserve_workspace_contract(tmp_path):
     app = tmp_path / "workspace-probe"
-    generated = invoke("create", "workspace-probe", "--target", app)
+    generated = invoke("create", "workspace-probe", app)
     assert generated.returncode == 0, generated.stdout + generated.stderr
     first = managed_digest(app)
     assert "APP_URL" in (app / ".env.example").read_text()

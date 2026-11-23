@@ -413,17 +413,13 @@ import { luthFetch } from './pages/auth/luthFetch.js';
 import MainPage from './pages/main/page.js';
 
 function AuthenticatedUser({ auth }: { auth: ApplicationOidcAuth }) {
-  const [workspaces, setWorkspaces] = useState<WorkspaceRecord[]>([]);
   const [activeWorkspace, setActiveWorkspace] = useState<WorkspaceRecord | null>(null);
-  const [error, setError] = useState('');
   useEffect(() => {
     let current = true;
     // The shared gate queries the canonical Luth-scoped Kloks workspace
     // directory and authorized storage connections on each principal switch.
-    setWorkspaces([]);
     setActiveWorkspace(null);
   }, [auth.user?.id]);
-  if (error) return <section role="alert">{error}</section>;
   if (!activeWorkspace) return <WorkspaceGate
     userId={auth.user?.id} currentUser={auth.user}
     onSelectWorkspace={setActiveWorkspace}

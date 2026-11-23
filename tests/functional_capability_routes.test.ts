@@ -86,7 +86,7 @@ describe('actual Vite Fetch ingress to canonical Kloks', () => {
     expect((await post.json()).workspace.id).toBe('ws-2');
     expect(execute).toHaveBeenNthCalledWith(2, 'createWorkspace', {
       userId: 'verified-luth-user',
-      workspace: { name: 'Created', storageProvider: 'local_fs' },
+      workspace: { name: 'Created', storage: { provider: 'local_fs' }, storageProvider: 'local_fs' },
       env: { WORKSPACE_APP_ID: 'my-app' },
     });
   });
@@ -114,55 +114,138 @@ describe('actual Vite Fetch ingress to canonical Kloks', () => {
 });
 
 
-describe('Google Drive OAuth boundary over actual Vite ingress', () => {
-  it('stores the canonical nonce server-side and returns the Kloks authorization URL', async () => {
+describe('Google Drive OAuth boundary over the actual Vite ingress', () => {
+  const intent = 'a'.repeat(43);
+  const handoff = 'https://broker.example.test/api/workspaces/storage/google/start?intent=' + intent;
+  it('fails closed without the system-owned broker', async () => {
     stubLuthSession('verified-luth-user');
-    vi.spyOn(StorageServiceFacade, 'execute').mockResolvedValue({
-      authorizationUrl: 'https://accounts.google.com/o/oauth2/auth?state=signed',
-      nonce: 'abcdefghijklmnopqrstuvwx12345678', state: 'signed',
-    } as never);
+    const execute = vi.spyOn(StorageServiceFacade, 'execute');
     const response = await fetchHandler(new Request('http://localhost:3000/api/auth/storage/invoke', {
       method: 'POST', headers: { cookie: 'luth-session=valid', 'content-type': 'application/json' },
       body: JSON.stringify({ operation: 'createGoogleDriveAuthorizationRequest', input: {
-        callbackOrigin: 'http://localhost:3000', returnTo: 'http://localhost:3000/',
+        returnTo: 'http://localhost:3000/',
+      } }),
+    }), { APP_URL: 'http://localhost:3000' });
+    expect(response.status).toBe(400);
+    expect((await response.json()).error).toBe('CANONICAL_GOOGLE_DRIVE_BROKER_UNAVAILABLE');
+    expect(execute).not.toHaveBeenCalled();
+  });
+
+  it('hands off an authenticated principal without returning Google state, codes or tokens', async () => {
+    stubLuthSession('verified-luth-user');
+    const requestAuthorization = vi.fn().mockResolvedValue({ authorizationUrl: handoff });
+    const execute = vi.spyOn(StorageServiceFacade, 'execute');
+    const response = await fetchHandler(new Request('http://localhost:3000/api/auth/storage/invoke', {
+      method: 'POST', headers: { cookie: 'luth-session=valid', 'content-type': 'application/json' },
+      body: JSON.stringify({ operation: 'createGoogleDriveAuthorizationRequest', input: {
+        userId: 'attacker', returnTo: 'http://localhost:3000/',
+      } }),
+    }), { APP_URL: 'http://localhost:3000',
+      CANONICAL_STORAGE_BROKER: { requestAuthorization } });
+    expect(response.status).toBe(200);
+    expect(response.headers.get('set-cookie')).toBeNull();
+    const payload = await response.json();
+    expect(payload).toEqual({ authorizationUrl: handoff });
+    expect(requestAuthorization).toHaveBeenCalledWith({
+      verifiedUserId: 'verified-luth-user', applicationId: 'my-app',
+      returnTo: 'http://localhost:3000/',
+    });
+    expect(execute).not.toHaveBeenCalled();
+  });
+
+  it('denies an application-local callback with provider authorization code', async () => {
+    stubLuthSession('verified-luth-user');
+    const execute = vi.spyOn(StorageServiceFacade, 'execute');
+    const response = await fetchHandler(new Request(
+      'http://localhost:3000/api/auth/storage/google-drive/callback?state=signed&code=secret',
+      { headers: { cookie: 'luth-session=valid' } },
+    ));
+    expect(response.status).toBe(410);
+    expect(execute).not.toHaveBeenCalled();
+  });
+
+  it('prevents cross-origin redirect handoffs', async () => {
+    stubLuthSession('verified-luth-user');
+    const requestAuthorization = vi.fn().mockResolvedValue({ authorizationUrl: handoff });
+    const response = await fetchHandler(new Request('http://localhost:3000/api/auth/storage/invoke', {
+      method: 'POST', headers: { cookie: 'luth-session=valid', 'content-type': 'application/json' },
+      body: JSON.stringify({ operation: 'createGoogleDriveAuthorizationRequest',
+        input: { returnTo: 'https://attacker.example.invalid/callback' } }),
+    }), { APP_URL: 'http://localhost:3000', CANONICAL_STORAGE_BROKER: { requestAuthorization } });
+    expect(response.status).toBe(400);
+    expect(requestAuthorization).not.toHaveBeenCalled();
+  });
+});
+
+describe('Workspace-root isolation and provider I/O through the actual Vite ingress', () => {
+  it('uses only the persisted workspace connection and folder when writing', async () => {
+    stubLuthSession('verified-luth-user');
+    const workspace = { id: 'ws-a', storageProvider: 'google_drive',
+      storageConnectionId: 'owned-connection', googleRootFolderId: 'root-a',
+      localFolderKey: 'owner-app-workspace' };
+    vi.spyOn(WorkspaceServiceFacade, 'execute')
+      .mockResolvedValue({ workspaces: [workspace] } as never);
+    const execute = vi.spyOn(StorageServiceFacade, 'execute')
+      .mockResolvedValue({ success: true } as never);
+    const response = await fetchHandler(new Request('http://localhost:3000/api/auth/storage/invoke', {
+      method: 'POST', headers: { cookie: 'luth-session=valid', 'content-type': 'application/json' },
+      body: JSON.stringify({ operation: 'writeWorkspaceStorageFile', input: {
+        workspaceId: 'ws-a', connectionId: 'attacker-connection', rootFolderId: 'attacker-root',
+        folderPrefix: 'attacker-prefix', relativePath: 'song.json', content: '{}',
       } }),
     }));
     expect(response.status).toBe(200);
-    expect(response.headers.get('set-cookie')).toContain('HttpOnly');
-    expect(response.headers.get('set-cookie')).toContain('skipo_google_drive_nonce=abcdefghijklmnopqrstuvwx12345678');
-    const payload = await response.json();
-    expect(payload.authorizationUrl).toMatch(/^https:\/\/accounts.google.com/);
-    expect(payload.nonce).toBeUndefined();
-    expect(payload.state).toBeUndefined();
-  });
-
-  it('checks the signed state and Luth identity before exchanging the provider code', async () => {
-    stubLuthSession('verified-luth-user');
-    const execute = vi.spyOn(StorageServiceFacade, 'execute')
-      .mockResolvedValueOnce({ userId: 'verified-luth-user', returnTo: 'http://localhost:3000/' } as never)
-      .mockResolvedValueOnce({ id: 'connection-1' } as never);
-    const response = await fetchHandler(new Request('http://localhost:3000/api/auth/storage/google-drive/callback?state=signed&code=code-1', {
-      headers: { cookie: 'luth-session=valid; skipo_google_drive_nonce=abcdefghijklmnopqrstuvwx12345678' },
-    }));
-    expect(response.status).toBe(303);
-    expect(response.headers.get('location')).toContain('googleDriveConnectionId=connection-1');
-    expect(response.headers.get('set-cookie')).toContain('Max-Age=0');
-    expect(execute).toHaveBeenNthCalledWith(1, 'verifyGoogleDriveAuthorizationState', {
-      state: 'signed', nonceCookie: 'abcdefghijklmnopqrstuvwx12345678', callbackOrigin: 'http://localhost:3000', env: {},
-    });
-    expect(execute).toHaveBeenNthCalledWith(2, 'completeGoogleDriveAuthorization', {
-      userId: 'verified-luth-user', code: 'code-1', env: {},
+    expect(execute).toHaveBeenCalledWith('writeWorkspaceStorageFile', {
+      workspaceId: 'ws-a', relativePath: 'song.json', content: '{}',
+      connectionId: 'owned-connection', rootFolderId: 'root-a',
+      folderPrefix: 'owner-app-workspace', userId: 'verified-luth-user',
+      env: { WORKSPACE_APP_ID: 'my-app' },
     });
   });
 
-  it('does not exchange an OAuth code when verified state names a different user', async () => {
+  it('rejects a workspace belonging to a different Luth owner without provider I/O', async () => {
     stubLuthSession('verified-luth-user');
-    const execute = vi.spyOn(StorageServiceFacade, 'execute')
-      .mockResolvedValue({ userId: 'someone-else', returnTo: 'http://localhost:3000/' } as never);
-    const response = await fetchHandler(new Request('http://localhost:3000/api/auth/storage/google-drive/callback?state=signed&code=code-1', {
-      headers: { cookie: 'luth-session=valid; skipo_google_drive_nonce=abcdefghijklmnopqrstuvwx12345678' },
+    vi.spyOn(WorkspaceServiceFacade, 'execute').mockResolvedValue({ workspaces: [] } as never);
+    const execute = vi.spyOn(StorageServiceFacade, 'execute');
+    const response = await fetchHandler(new Request('http://localhost:3000/api/auth/storage/invoke', {
+      method: 'POST', headers: { cookie: 'luth-session=valid', 'content-type': 'application/json' },
+      body: JSON.stringify({ operation: 'readWorkspaceStorageFile', input: {
+        workspaceId: 'someone-elses-workspace', relativePath: 'private.json',
+      } }),
     }));
     expect(response.status).toBe(400);
-    expect(execute).toHaveBeenCalledTimes(1);
+    expect(execute).not.toHaveBeenCalled();
+  });
+
+  it('denies path traversal before invoking Kloks provider storage', async () => {
+    stubLuthSession('verified-luth-user');
+    vi.spyOn(WorkspaceServiceFacade, 'execute').mockResolvedValue({ workspaces: [{
+      id: 'ws-a', storageProvider: 'google_drive', storageConnectionId: 'owned',
+      googleRootFolderId: 'root-a', localFolderKey: 'local-a',
+    }] } as never);
+    const execute = vi.spyOn(StorageServiceFacade, 'execute');
+    const response = await fetchHandler(new Request('http://localhost:3000/api/auth/storage/invoke', {
+      method: 'POST', headers: { cookie: 'luth-session=valid', 'content-type': 'application/json' },
+      body: JSON.stringify({ operation: 'readWorkspaceStorageFile', input: {
+        workspaceId: 'ws-a', relativePath: '../private.json',
+      } }),
+    }));
+    expect(response.status).toBe(400);
+    expect(execute).not.toHaveBeenCalled();
+  });
+
+  it('does not advertise Google authorization without the broker even if Kloks reports it', async () => {
+    stubLuthSession('verified-luth-user');
+    vi.spyOn(StorageServiceFacade, 'execute').mockResolvedValue({
+      providers: [{ id: 'google_drive', available: true }, { id: 'backblaze_b2', available: true }],
+    } as never);
+    const response = await fetchHandler(new Request('http://localhost:3000/api/auth/storage/invoke', {
+      method: 'POST', headers: { cookie: 'luth-session=valid', 'content-type': 'application/json' },
+      body: JSON.stringify({ operation: 'getProviderCapabilities', input: {} }),
+    }));
+    expect(response.status).toBe(200);
+    const data = await response.json();
+    expect(data.providers[0].available).toBe(false);
+    expect(data.providers[1].available).toBe(true);
   });
 });
