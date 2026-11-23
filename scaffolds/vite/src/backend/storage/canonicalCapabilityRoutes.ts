@@ -62,21 +62,38 @@ export async function createWorkspace(userId: string, workspace: unknown, env?: 
   if (CLOUD_PROVIDERS.has(provider) && !connectionId) throw new Error('An owned provider connection is required.');
   const root = String(input.googleRootFolderId || storage.googleRootFolderId || '').trim();
   if (provider === 'google_drive' && !root) throw new Error('A workspace-specific Google Drive folder is required.');
-  // Provider association and root live on the workspace; never mutate a shared account root.
-  // Discard caller-supplied owner, app identity, environment, record ID and secret-bearing objects.
-  const { userId: _user, ownerUserId: _owner, appId: _app,
-    env: _env, id: _id, storageConnection: _connection,
-    connection: _rawConnection, credentials: _credentials, ...safe } = input;
-  const { credentials: _storageCredentials, ...safeStorage } = storage;
+  // The only browser-supplied fields forwarded are the public Floks
+  // WorkspaceCreateInput contract. In particular, arbitrary nested token,
+  // database, environment, ownership and provider credential properties are
+  // discarded rather than spread into a privileged Kloks service call.
+  function optionalText(value: unknown, limit = 1024): string | undefined {
+    return typeof value === 'string' && value.trim() && value.length <= limit
+      ? value.trim() : undefined;
+  }
+  const publicFields: Record<string, unknown> = {};
+  for (const key of ['description', 'localFolderName', 'localFolderKey',
+    'b2BucketName', 'googleEmail', 'googleRootFolderName'] as const) {
+    const value = optionalText(input[key] ?? storage[key]);
+    if (value) publicFields[key] = value;
+  }
+  const publicStorage: Record<string, unknown> = { provider };
+  for (const key of ['localFolderName', 'localFolderKey',
+    'b2BucketName', 'googleEmail', 'googleRootFolderName'] as const) {
+    if (publicFields[key]) publicStorage[key] = publicFields[key];
+  }
+  if (connectionId) publicStorage.connectionId = connectionId;
+  if (provider === 'google_drive') {
+    publicStorage.googleRootFolderId = root;
+    publicFields.googleRootFolderId = root;
+  }
   return WorkspaceServiceFacade.execute('createWorkspace', {
     userId,
     workspace: {
-      ...safe,
-      storage: { ...safeStorage, provider, ...(connectionId ? { connectionId } : {}),
-        ...(provider === 'google_drive' ? { googleRootFolderId: root } : {}) },
+      name: (input.name as string).trim(),
+      ...publicFields,
+      storage: publicStorage,
       storageProvider: provider,
       ...(connectionId ? { storageConnectionId: connectionId } : {}),
-      ...(provider === 'google_drive' ? { googleRootFolderId: root } : {}),
     },
     env: workspaceEnvironment(env),
   });

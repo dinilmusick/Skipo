@@ -91,6 +91,27 @@ describe('actual Vite Fetch ingress to canonical Kloks', () => {
     });
   });
 
+  it('drops arbitrary client secrets, owner spoofing, and unknown metadata from workspace creation', async () => {
+    stubLuthSession('verified-luth-user');
+    const execute = vi.spyOn(WorkspaceServiceFacade, 'execute')
+      .mockResolvedValue({ success: true, workspace: { id: 'ws-2' } } as never);
+    const response = await fetchHandler(new Request('http://localhost:3000/api/auth/workspaces', {
+      method: 'POST',
+      headers: { cookie: 'luth-session=valid', 'content-type': 'application/json' },
+      body: JSON.stringify({
+        name: 'Created', storageProvider: 'local_fs', ownerUserId: 'attacker',
+        googleAccessToken: 'forbidden', authSecret: 'forbidden',
+        storage: { provider: 'local_fs', googleRefreshToken: 'forbidden', clientSecret: 'forbidden' },
+      }),
+    }));
+    expect(response.status).toBe(201);
+    expect(execute).toHaveBeenCalledWith('createWorkspace', {
+      userId: 'verified-luth-user',
+      workspace: { name: 'Created', storage: { provider: 'local_fs' }, storageProvider: 'local_fs' },
+      env: { WORKSPACE_APP_ID: 'my-app' },
+    });
+  });
+
   it('blocks privileged storage RPC while allowing public connection discovery', async () => {
     stubLuthSession('verified-luth-user');
     const execute = vi.spyOn(StorageServiceFacade, 'execute')
