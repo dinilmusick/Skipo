@@ -53,6 +53,7 @@
       "canonical": [
         "@ultrst-armada/floks",
         "@ultrst-armada/kloks/auth",
+        "@ultrst-armada/kloks/backend/auth",
         "@dinilmusick/gutts/auth"
       ],
       "rawSdks": [
