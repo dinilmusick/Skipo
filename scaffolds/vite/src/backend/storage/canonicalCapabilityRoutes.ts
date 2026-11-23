@@ -117,6 +117,9 @@ async function scopedFileInput(
   if (rest.relativePath !== undefined && !validRelativePath(rest.relativePath)) {
     throw new Error('Unsafe workspace-relative file path.');
   }
+  if (rest.subPrefix !== undefined && rest.subPrefix !== '' && !validRelativePath(rest.subPrefix)) {
+    throw new Error('Unsafe workspace-relative directory path.');
+  }
   if (provider === 'google_drive' && !owned.googleRootFolderId) {
     throw new Error('Persisted Google Drive workspace root is missing.');
   }

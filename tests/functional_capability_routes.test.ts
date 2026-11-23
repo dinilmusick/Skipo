@@ -249,3 +249,31 @@ describe('Workspace-root isolation and provider I/O through the actual Vite ingr
     expect(data.providers[1].available).toBe(true);
   });
 });
+\n
+describe('portable binary cache gateway with mocked canonical Kloks', () => {
+  it('transports a remote binary file through same-origin JSON safely', async () => {
+    stubLuthSession('verified-luth-user');
+    vi.spyOn(WorkspaceServiceFacade, 'execute').mockResolvedValue({ workspaces: [{
+      id: 'ws-a', storageProvider: 'google_drive', storageConnectionId: 'conn',
+      googleRootFolderId: 'root', localFolderKey: 'local',
+    }] } as never);
+    const execute = vi.spyOn(StorageServiceFacade, 'execute')
+      .mockResolvedValueOnce(new Uint8Array([0, 127, 128, 255]) as never)
+      .mockResolvedValueOnce({ success: true } as never);
+    const get = await fetchHandler(new Request('http://localhost:3000/api/auth/storage/invoke', {
+      method: 'POST', headers: { cookie: 'luth-session=valid', 'content-type': 'application/json' },
+      body: JSON.stringify({operation: 'readWorkspaceStorageFile',input: { workspaceId:'ws-a', relativePath:'audio/test.bin' } }),
+    }));
+    expect(get.status).toBe(200);
+    expect(await get.json()).toEqual({ found: true, contentBase64: 'AH+A/w==' });
+    const post = await fetchHandler(new Request('http://localhost:3000/api/auth/storage/invoke', {
+      method: 'POST', headers: { cookie: 'luth-session=valid', 'content-type': 'application/json' },
+      body: JSON.stringify({operation: 'writeWorkspaceStorageFile',input: {
+        workspaceId: 'ws-a', relativePath:'audio/test.bin', contentBase64: 'AH+A/w==',
+      }}),
+    }));
+    expect(post.status).toBe(200);
+    const written = execute.mock.calls[1][1] as { content: Uint8Array };
+    expect(Array.from(written.content)).toEqual([0,127,128,255]);
+  });
+});

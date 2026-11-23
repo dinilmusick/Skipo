@@ -7,6 +7,7 @@ import { fetch as universalFetch } from '../../app.js';
 import {
   listWorkspaces, createWorkspace, invokeStorage, startGoogleDriveAuthorization,
 } from '../storage/canonicalCapabilityRoutes.js';
+import { decodeStorageRequest, encodeStorageResponse } from '../storage/storageHttpCodec.js';
 
 export interface Env {
   ASSETS?: { fetch: (request: Request) => Promise<Response> };
@@ -87,8 +88,9 @@ export async function fetchHandler(request: Request, env: Env = {}): Promise<Res
         const handoff = await startGoogleDriveAuthorization(userId, returnTo, env);
         return json(handoff);
       }
-      const result = await invokeStorage(userId, body.operation || '', body.input, env);
-      return json(result);
+      const operation = body.operation || '';
+      const result = await invokeStorage(userId, operation, decodeStorageRequest(operation, body.input), env);
+      return json(encodeStorageResponse(operation, result));
     }
   } catch (cause) {
     return json({ success: false, error: cause instanceof Error ? cause.message : 'Canonical service failed.' }, 400);

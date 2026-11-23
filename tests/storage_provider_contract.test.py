@@ -69,3 +69,15 @@ def test_minimal_generator_has_live_floks_storage_gateway(tmp_path):
     assert "/api/auth/workspaces" in gate
     assert "storageOptions={[]}" not in app
     assert "workspaces={workspaces}" not in app
+\n
+def test_local_first_provider_is_composed_from_kloks_and_luth():
+    client = (VITE / "src/frontend/components/workspace/createLocalWorkingWorkspace.ts").read_text()
+    provider = (VITE / "src/frontend/components/workspace/LocalWorkingWorkspaceProvider.tsx").read_text()
+    app = (VITE / "src/frontend/App.tsx").read_text()
+    assert "createLocalWorkingWorkspace" in provider
+    assert "OPFSWorkspaceStorage" in provider
+    assert "useWorkspaceAutosave" in provider
+    assert "LocalWorkingWorkspaceProvider" in app
+    assert "manifest" in client and "pending.json" in client
+    assert "readWorkspaceStorageFile" in client and "writeWorkspaceStorageFile" in client
+    assert "GOOGLE_DRIVE_CLIENT_SECRET" not in client + provider
