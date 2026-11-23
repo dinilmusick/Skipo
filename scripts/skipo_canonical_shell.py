@@ -28,6 +28,15 @@ CANONICAL_BACKEND = (
     "src/backend/BackendFacadeTypes.ts",
     "src/backend/BackendCapabilityCatalog.ts",
     "src/backend/LuthAuthServiceFacade.ts",
+    # MCP and HTTP are one canonical framework-owned static facade surface.
+    # Omitting these files from repair silently stranded older Skipo apps.
+    "src/backend/externalInterfaces.ts",
+    "src/backend/external/contract.ts",
+    "src/backend/external/registry.ts",
+    "src/backend/external/backendExecutor.ts",
+    "src/backend/external/httpAdapter.ts",
+    "src/backend/external/mcpAdapter.ts",
+    "src/backend/external/index.ts",
 )
 FULL_STACK = {
     "auth": {
@@ -53,6 +62,18 @@ FULL_STACK = {
         "backend": ("src/backend/BackendFacade.ts",),
         "services": ("@ultrst-armada/floks/ui", "@ultrst-armada/krnl"),
         "routes": (),
+    },
+    "mcp": {
+        "frontend": (),
+        "backend": ("src/backend/externalInterfaces.ts",
+                    "src/backend/external/contract.ts",
+                    "src/backend/external/registry.ts",
+                    "src/backend/external/backendExecutor.ts",
+                    "src/backend/external/httpAdapter.ts",
+                    "src/backend/external/mcpAdapter.ts",
+                    "src/backend/external/index.ts"),
+        "services": ("@ultrst-armada/krnl", "@ultrst-armada/kloks/auth"),
+        "routes": ("/mcp", "/api/mcp", "/api/capabilities/*"),
     },
 }
 CANONICAL_CONFIG = (
