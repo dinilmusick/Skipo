@@ -1,4 +1,5 @@
-import { externalInterfaces } from "./backend/UniversalBackend.js";
+import { backendFacade } from "./backend/UniversalBackend.js";
+import { createAppExternalInterfaces } from "./backend/externalInterfaces.js";
 import { handleSkipoApplicationOAuth } from "./backend/auth/applicationOAuthBff.js";
 
 /**
@@ -61,10 +62,13 @@ export async function fetch(
   const oauthResponse = await handleSkipoApplicationOAuth(request, env);
   if (oauthResponse) return oauthResponse;
 
-  const mcp = await externalInterfaces.mcp(request);
+  // A request-scoped verifier is necessary: a process-global interface
+  // cannot see the deployment's APP_URL or the current provider bindings.
+  const interfaces = createAppExternalInterfaces(backendFacade, [], env);
+  const mcp = await interfaces.mcp(request);
   if (mcp) return mcp;
 
-  const http = await externalInterfaces.http(request);
+  const http = await interfaces.http(request);
   if (http) return http;
 
   return Response.json({ error: "Not Found" }, { status: 404, headers: cors });
