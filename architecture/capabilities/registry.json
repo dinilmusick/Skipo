@@ -6,8 +6,8 @@
       "kind": "capability",
       "description": "Canonical Kloks first-party OIDC BFF and Floks inline login/registration/Google gate.",
       "dependencies": {
-        "@ultrst-armada/floks": "2.0.17",
-        "@ultrst-armada/kloks": "3.0.12"
+        "@ultrst-armada/floks": "2.0.18",
+        "@ultrst-armada/kloks": "3.0.13"
       },
       "providers": [
         {
@@ -79,8 +79,8 @@
       "kind": "capability",
       "description": "Canonical workspace selection and workspace service.",
       "dependencies": {
-        "@ultrst-armada/floks": "2.0.17",
-        "@ultrst-armada/kloks": "3.0.12"
+        "@ultrst-armada/floks": "2.0.18",
+        "@ultrst-armada/kloks": "3.0.13"
       },
       "providers": [
         {
@@ -147,7 +147,7 @@
       "kind": "service",
       "description": "Canonical workspace storage service.",
       "dependencies": {
-        "@ultrst-armada/kloks": "3.0.12"
+        "@ultrst-armada/kloks": "3.0.13"
       },
       "providers": [
         {
@@ -197,7 +197,7 @@
       "kind": "service",
       "description": "Canonical MIDI service.",
       "dependencies": {
-        "@ultrst-armada/kloks": "3.0.12"
+        "@ultrst-armada/kloks": "3.0.13"
       },
       "providers": [
         {
@@ -252,7 +252,7 @@
       "kind": "ui",
       "description": "Canonical Floks settings primitive.",
       "dependencies": {
-        "@ultrst-armada/floks": "2.0.17"
+        "@ultrst-armada/floks": "2.0.18"
       },
       "providers": [
         {
@@ -310,7 +310,7 @@
       "kind": "ui",
       "description": "Canonical Floks settings/account surface.",
       "dependencies": {
-        "@ultrst-armada/floks": "2.0.17"
+        "@ultrst-armada/floks": "2.0.18"
       },
       "providers": [
         {
@@ -363,7 +363,7 @@
       "kind": "ui",
       "description": "Canonical Floks application navigation primitives.",
       "dependencies": {
-        "@ultrst-armada/floks": "2.0.17"
+        "@ultrst-armada/floks": "2.0.18"
       },
       "providers": [
         {
@@ -423,7 +423,7 @@
       "kind": "ui",
       "description": "Canonical graph/canvas primitives from Floks.",
       "dependencies": {
-        "@ultrst-armada/floks": "2.0.17"
+        "@ultrst-armada/floks": "2.0.18"
       },
       "providers": [
         {
@@ -499,7 +499,7 @@
   "applicationState": {
     "framework": {
       "name": "skipo",
-      "version": "1.3.3",
+      "version": "1.3.4",
       "owner": "skipo",
       "lifecycle": "canonical"
     },
@@ -507,8 +507,8 @@
       "@dinilmusick/gutts": "2.2.6",
       "@ultrst-armada/krnl": "^1.0.31",
       "@ultrst-armada/frnlts": "0.5.27",
-      "@ultrst-armada/kloks": "3.0.12",
-      "@ultrst-armada/floks": "2.0.17"
+      "@ultrst-armada/kloks": "3.0.13",
+      "@ultrst-armada/floks": "2.0.18"
     },
     "ownership": {
       "applicationComposition": "skipo",
