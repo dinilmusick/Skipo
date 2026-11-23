@@ -1,0 +1,57 @@
+name: Isolated public Aiko SRKL Luth live ingress proof
+on:
+  push:
+    branches:
+      - proof/live-aiko-srkl-public-health-20261123
+permissions:
+  contents: read
+jobs:
+  public-ingress:
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    steps:
+      - name: Probe only public health and OAuth discovery with no secrets
+        shell: bash
+        run: |
+          set -euo pipefail
+          probe() {
+            local label="$1" url="$2" expected="$3"
+            local code
+            code="$(curl --silent --show-error --max-time 15 --retry 1 --output /dev/null --write-out '%{http_code}' "$url")" || {
+              echo "::error::$label is unreachable or timed out"
+              return 1
+            }
+            echo "$label HTTP $code"
+            if [[ "$code" != "$expected" ]]; then
+              echo "::error::$label expected HTTP $expected, got $code"
+              return 1
+            fi
+          }
+          probe "Luth status" "https://luth.blueprint-ninjastudios.workers.dev/api/status" 200
+          probe "Aiko health" "https://aiko.todadjp.workers.dev/api/health" 200
+          probe "SRKL health" "https://srkl-engine.todadjp.workers.dev/api/health" 200
+      - name: Probe public OAuth discovery and never print session material
+        if: always()
+        shell: bash
+        run: |
+          set -euo pipefail
+          for app in aiko srkl-engine; do
+            code="$(curl --silent --show-error --max-time 15 --output /dev/null --write-out '%{http_code}' "https://${app}.todadjp.workers.dev/api/auth/oidc/discovery")" || code=000
+            echo "$app public OAuth discovery HTTP $code"
+            if [[ "$code" != 200 ]]; then
+              echo "::warning::$app public OIDC discovery is not ready (HTTP $code)"
+            fi
+          done
+      - name: Verify unknown protected registry method does not silently authorize
+        if: always()
+        shell: bash
+        run: |
+          set -euo pipefail
+          for app in aiko srkl-engine; do
+            code="$(curl --silent --show-error --max-time 15 --output /dev/null --write-out '%{http_code}' "https://${app}.todadjp.workers.dev/api/ecosystem/registry/resolve")" || code=000
+            echo "$app unsigned GET registry route HTTP $code"
+            if [[ "$code" == 200 ]]; then
+              echo "::error::$app unexpectedly allowed unauthenticated registry lookup"
+              exit 1
+            fi
+          done
