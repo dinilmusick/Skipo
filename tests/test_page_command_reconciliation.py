@@ -263,3 +263,39 @@ def test_direct_auth_and_workspace_menu_are_fullstack_aliases(tmp_path):
     third = invoke("workspaceMenu", str(target))
     assert third.returncode == 0
     assert json.loads(third.stdout)["noop"] is True
+
+
+def test_mcp_transport_is_framework_owned_and_reconciled_without_app_hacks(tmp_path):
+    target = app(tmp_path)
+    application_capability = target / "src/backend/services/appOwnedLogic.ts"
+    application_capability.parent.mkdir(parents=True)
+    application_capability.write_text("export function own() { return 123; }\n")
+    first = invoke("update", "--pages", str(target))
+    assert first.returncode == 0, first.stdout + first.stderr
+    mcp = target / "src/backend/external/mcpAdapter.ts"
+    registry = target / "src/backend/external/registry.ts"
+    contract = target / "src/backend/external/contract.ts"
+    composition = target / "src/backend/externalInterfaces.ts"
+    assert all(file.is_file() for file in (mcp, registry, contract, composition))
+    assert "listRemote" in mcp.read_text()
+    assert "invokeRemote" in mcp.read_text()
+    assert "inputSchema" in contract.read_text()
+    assert application_capability.read_text() == "export function own() { return 123; }\n"
+    inventory = json.loads(first.stdout)["stacks"]
+    assert "/mcp" in inventory["mcp"]["routes"]
+    assert "src/backend/external/mcpAdapter.ts" in inventory["mcp"]["backend"]
+
+    mcp.write_text("export const insecureMcp = true;\n")
+    preview = invoke("update", "--pages", str(target), "--plan")
+    assert preview.returncode == 0, preview.stdout + preview.stderr
+    planned = json.loads(preview.stdout)["actions"]
+    assert any(item["path"] == "src/backend/external/mcpAdapter.ts" and
+               item["action"] == "rewrite" for item in planned)
+    assert mcp.read_text() == "export const insecureMcp = true;\n"
+    corrected = invoke("update", "--pages", str(target))
+    assert corrected.returncode == 0, corrected.stdout + corrected.stderr
+    assert "listRemote" in mcp.read_text()
+    assert application_capability.read_text() == "export function own() { return 123; }\n"
+    again = invoke("update", "--pages", str(target))
+    assert again.returncode == 0, again.stdout + again.stderr
+    assert json.loads(again.stdout)["noop"] is True
