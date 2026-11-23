@@ -98,45 +98,16 @@ def scaffold_structure(target_root: Path, app_name: str) -> List[Path]:
     workspace_gate_dir.mkdir(parents=True, exist_ok=True)
     workspace_gate_file = workspace_gate_dir / "WorkspaceGate.tsx"
     if not workspace_gate_file.exists():
-        workspace_gate_content = """import React from 'react';
-import {
-  WorkspaceTilesMenu,
-  type WorkspaceCreateInput,
-  type WorkspaceRecord,
-  type WorkspaceStorageOption,
-} from '@ultrst-armada/floks/ui';
-
-export interface WorkspaceGateProps {
-  workspaces: WorkspaceRecord[];
-  userId?: string;
-  currentUser?: { id: string; email?: string; name?: string; username?: string } | null;
-  storageOptions?: WorkspaceStorageOption[];
-  onManageStorage?: () => void;
-  activeWorkspaceId?: string | null;
-  onSelectWorkspace: (workspace: WorkspaceRecord) => void;
-  onCreateWorkspace: (input: WorkspaceCreateInput) => Promise<void> | void;
-  onDeleteWorkspace?: (workspaceId: string) => Promise<void> | void;
-  onLogout?: () => void;
-  appName?: string;
-}
-
-export function WorkspaceGate(props: WorkspaceGateProps) {
-  return <WorkspaceTilesMenu
-    workspaces={props.workspaces}
-    userId={props.userId || props.currentUser?.id}
-    currentUser={props.currentUser}
-    storageOptions={props.storageOptions}
-    onManageStorage={props.onManageStorage}
-    activeWorkspaceId={props.activeWorkspaceId}
-    onSelectWorkspace={props.onSelectWorkspace}
-    onCreateWorkspace={props.onCreateWorkspace}
-    onDeleteWorkspace={props.onDeleteWorkspace}
-    onLogout={props.onLogout}
-    appName={props.appName || 'SKIPO APP'}
-    mode="working-workspace"
-  />;
-}
-"""
+        # The Vite gate is the single Skipo-owned adapter around Floks; reuse
+        # it rather than generating a second incomplete workspace UI contract.
+        workspace_gate_content = (
+            (SKIPO_ROOT / "scaffolds/vite/src/frontend/components/gates/WorkspaceGate.tsx")
+            .read_text(encoding="utf-8")
+            .replace(
+                "from '../../../libraries/client/luthAuthClient.js'",
+                "from '../../pages/auth/luthFetch.js'",
+            )
+        )
         workspace_gate_file.write_text(workspace_gate_content, encoding="utf-8")
         created.append(workspace_gate_file)
 
@@ -183,110 +154,9 @@ export function WorkspaceGate(props: WorkspaceGateProps) {
             created.append(bff_file)
         created.append(auth_guard_file)
 
-    # 2b. Canonical Google Drive storage adapter, backed by Kloks.
-    google_drive_storage_dir = target_root / "src" / "backend" / "storage"
-    google_drive_storage_dir.mkdir(parents=True, exist_ok=True)
-    google_drive_storage_file = google_drive_storage_dir / "googleDriveWorkspaceStorage.ts"
-    if not google_drive_storage_file.exists():
-        google_drive_storage_content = """import {
-  GoogleDriveWorkspaceService,
-  type GoogleDriveWorkspaceTokens,
-} from '@ultrst-armada/kloks/backend/storage-workspace';
-
-export interface GoogleDriveOAuthConfig {
-  clientId: string;
-  clientSecret?: string;
-  redirectUri: string;
-}
-
-export interface GoogleDriveEnvironment {
-  GOOGLE_DRIVE_CLIENT_ID?: unknown;
-  GOOGLE_DRIVE_CLIENT_SECRET?: unknown;
-  GOOGLE_DRIVE_REDIRECT_URI?: unknown;
-}
-
-export interface GoogleDriveWorkspaceConnection {
-  id: string;
-  provider: 'google_drive';
-  googleAccessToken?: string;
-  googleAccessTokenExpiresAt?: number;
-  googleRefreshToken?: string;
-  googleRootFolderId?: string;
-}
-
-export interface GoogleDriveWorkspaceStorageHandle {
-  storage: GoogleDriveWorkspaceService;
-  connection: GoogleDriveWorkspaceConnection;
-}
-
-export function getGoogleDriveOAuthConfig(env: GoogleDriveEnvironment): GoogleDriveOAuthConfig {
-  const clientId = String(env.GOOGLE_DRIVE_CLIENT_ID ?? '').trim();
-  const clientSecret = String(env.GOOGLE_DRIVE_CLIENT_SECRET ?? '').trim();
-  const redirectUri = String(env.GOOGLE_DRIVE_REDIRECT_URI ?? '').trim();
-  if (!clientId) throw new Error('GOOGLE_DRIVE_CLIENT_ID must be configured in the server secret store.');
-  if (!redirectUri) throw new Error('GOOGLE_DRIVE_REDIRECT_URI must be configured in the server environment.');
-  return { clientId, clientSecret: clientSecret || undefined, redirectUri };
-}
-
-export function createGoogleDriveAuthorizationUrl(
-  oauth: GoogleDriveOAuthConfig,
-  state: string,
-  scopes?: string[],
-): string {
-  return GoogleDriveWorkspaceService.createAuthorizationUrl(oauth, state, scopes);
-}
-
-export function exchangeGoogleDriveAuthorizationCode(
-  oauth: GoogleDriveOAuthConfig,
-  code: string,
-  existingRefreshToken?: string,
-  codeVerifier?: string,
-): Promise<GoogleDriveWorkspaceTokens> {
-  return GoogleDriveWorkspaceService.exchangeAuthorizationCode(
-    oauth,
-    code,
-    existingRefreshToken,
-    codeVerifier,
-  );
-}
-
-export async function createGoogleDriveWorkspaceStorage(
-  source: GoogleDriveWorkspaceConnection,
-  oauth: GoogleDriveOAuthConfig,
-): Promise<GoogleDriveWorkspaceStorageHandle> {
-  if (source.provider !== 'google_drive') {
-    throw new Error('A Google Drive workspace connection is required.');
-  }
-  if (!oauth.clientId || !oauth.redirectUri) {
-    throw new Error('Google Drive OAuth client ID and redirect URI are required.');
-  }
-
-  const connection = { ...source };
-  const tokens: GoogleDriveWorkspaceTokens = {
-    accessToken: connection.googleAccessToken || '',
-    ...(connection.googleRefreshToken ? { refreshToken: connection.googleRefreshToken } : {}),
-    ...(connection.googleAccessTokenExpiresAt
-      ? { expiresAt: connection.googleAccessTokenExpiresAt }
-      : {}),
-  };
-
-  const storage = new GoogleDriveWorkspaceService({
-    clientId: oauth.clientId,
-    clientSecret: oauth.clientSecret,
-    redirectUri: oauth.redirectUri,
-    tokens,
-    rootFolderId: connection.googleRootFolderId || 'root',
-    persistTokens: async (updated) => {
-      connection.googleAccessToken = updated.accessToken;
-      connection.googleRefreshToken = updated.refreshToken;
-      connection.googleAccessTokenExpiresAt = updated.expiresAt;
-    },
-  });
-
-  return { storage, connection };
-}"""
-        google_drive_storage_file.write_text(google_drive_storage_content, encoding="utf-8")
-        created.append(google_drive_storage_file)
+    # Google OAuth, provider tokens, and storage adapter implementations are
+    # system-owned. Never generate a per-app Google Drive storage adapter.
+    # Full Vite apps instead use the authenticated Kloks capability gateway.
 
     # 2c. src/backend/<AppName>Backend.ts
     backend_file = target_root / "src" / "backend" / f"{pascal}Backend.ts"
@@ -534,7 +404,7 @@ export default MainPage;
     app_tsx = target_root / "src" / "frontend" / "App.tsx"
     if not app_tsx.exists():
         app_tsx.write_text(
-            """import { useEffect, useState } from 'react';
+            """import { useState } from 'react';
 import { SkipoThemeProvider, type WorkspaceRecord } from '@ultrst-armada/floks/ui';
 import { LuthOidcGate, type ApplicationOidcAuth } from '@ultrst-armada/floks/auth';
 import { WorkspaceGate } from './components/gates/WorkspaceGate.js';
@@ -543,35 +413,27 @@ import { luthFetch } from './pages/auth/luthFetch.js';
 import MainPage from './pages/main/page.js';
 
 function AuthenticatedUser({ auth }: { auth: ApplicationOidcAuth }) {
-  const [workspaces, setWorkspaces] = useState<WorkspaceRecord[]>([]);
-  const [activeWorkspace, setActiveWorkspace] = useState<WorkspaceRecord | null>(null);
-  const [error, setError] = useState('');
-  useEffect(() => {
-    let current = true;
-    void luthFetch('/api/workspaces').then(async response => {
-      if (!response.ok) throw Error('WORKSPACE_DIRECTORY_UNAVAILABLE');
-      const data = await response.json();
-      if (!Array.isArray(data.workspaces)) throw Error('WORKSPACE_DIRECTORY_INVALID');
-      if (current) setWorkspaces(data.workspaces);
-    }).catch(() => { if (current) setError('Unable to load verified workspaces.'); });
-    return () => { current = false; };
-  }, [auth.user?.id]);
-  if (error) return <section role="alert">{error}</section>;
+  const [selection, setSelection] = useState<{ principalId: string; workspace: WorkspaceRecord } | null>(null);
+  const principalId = auth.user?.id;
+  // A stale workspace from a previous Luth principal must never be reused.
+  const activeWorkspace = principalId === selection?.principalId ? selection?.workspace : null;
   if (!activeWorkspace) return <WorkspaceGate
-    userId={auth.user?.id} currentUser={auth.user} workspaces={workspaces}
-    storageOptions={[]} activeWorkspaceId={null}
-    onSelectWorkspace={setActiveWorkspace}
+    userId={principalId} currentUser={auth.user}
+    onSelectWorkspace={workspace => {
+      if (!principalId) throw new Error('Authenticated workspace principal missing.');
+      setSelection({ principalId, workspace });
+    }}
     onCreateWorkspace={async input => {
-      const response = await luthFetch('/api/workspaces', {
+      if (!principalId) throw new Error('Authenticated workspace principal missing.');
+      const response = await luthFetch('/api/auth/workspaces', {
         method: 'POST', headers: { 'content-type': 'application/json' }, body: JSON.stringify(input),
       });
       if (!response.ok) throw Error('WORKSPACE_CREATE_REJECTED');
       const result = await response.json();
       if (!result.workspace?.id) throw Error('WORKSPACE_CREATION_UNVERIFIED');
-      setWorkspaces(previous => [...previous, result.workspace]);
-      setActiveWorkspace(result.workspace);
+      setSelection({ principalId, workspace: result.workspace });
     }}
-    onLogout={() => { setActiveWorkspace(null); void auth.signOut(); }}
+    onLogout={() => { setSelection(null); void auth.signOut(); }}
     appName="__SKIPO_APP_NAME__" />;
   return <FrnlSemanticInputProvider value={{ workspace: activeWorkspace.id }}>
     <MainPage><div data-skipo-active-workspace={activeWorkspace.id} /></MainPage>

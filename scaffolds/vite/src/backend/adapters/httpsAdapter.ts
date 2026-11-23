@@ -5,8 +5,9 @@ import { appId } from '../ecosystem/appIdentity_Pure.js';
 import { authenticateLuthRequest } from '../auth/luthSession.js';
 import { fetch as universalFetch } from '../../app.js';
 import {
-  listWorkspaces, createWorkspace, invokeStorage, completeGoogleDriveOAuth,
+  listWorkspaces, createWorkspace, invokeStorage, startGoogleDriveAuthorization,
 } from '../storage/canonicalCapabilityRoutes.js';
+import { decodeStorageRequest, encodeStorageResponse } from '../storage/storageHttpCodec.js';
 
 export interface Env {
   ASSETS?: { fetch: (request: Request) => Promise<Response> };
@@ -21,13 +22,6 @@ const cors = {
 const json = (value: unknown, status = 200) => new Response(JSON.stringify(value), {
   status, headers: { 'content-type': 'application/json', 'cache-control': 'no-store', ...cors },
 });
-
-function oauthNonceCookie(nonce: string, origin: string, clear = false): string {
-  return 'skipo_google_drive_nonce=' + (clear ? '' : encodeURIComponent(nonce))
-    + '; Path=/; HttpOnly; SameSite=Lax; Max-Age=' + (clear ? 0 : 600)
-    + (origin.startsWith('https:') ? '; Secure' : '');
-}
-
 
 export async function fetchHandler(request: Request, env: Env = {}): Promise<Response> {
   const oauth = await handleSkipoApplicationOAuth(request, env);
@@ -79,41 +73,24 @@ export async function fetchHandler(request: Request, env: Env = {}): Promise<Res
       return json(await invokeStorage(userId, input.provider === 'google_drive' ? 'testGoogleDriveConnection' : 'testBackblazeCredentials', input, env));
     }
 
-    if (path === '/api/storage/google-drive/callback' && request.method === 'GET') {
-      const nonceCookie = request.headers.get('cookie')?.match(/(?:^|;\s*)skipo_google_drive_nonce=([^;]*)/)?.[1] || '';
-      const value = await completeGoogleDriveOAuth(
-        userId, url.searchParams.get('state') || '', decodeURIComponent(nonceCookie),
-        url.searchParams.get('code') || '', url.origin, env,
-      );
-      const destination = new URL(value.returnTo);
-      destination.searchParams.set('googleDriveConnected', '1');
-      destination.searchParams.set('googleDriveConnectionId', value.connectionId);
-      return new Response(null, { status: 303, headers: {
-        location: destination.toString(), 'set-cookie': oauthNonceCookie('', url.origin, true), ...cors,
-      } });
+    if (path === '/api/storage/google-drive/callback') {
+      // A generated application must never receive Google codes or OAuth state.
+      return json({ success: false, error: 'Use the system-owned Google Drive broker callback.' }, 410);
     }
 
     if (path === '/api/storage/invoke' && request.method === 'POST') {
       const body = await request.json() as { operation?: string; input?: Record<string, unknown> };
       if (body.operation === 'createGoogleDriveAuthorizationRequest') {
-        const origin = new URL(request.url).origin;
-        if (body.input?.callbackOrigin !== origin ||
-            typeof body.input?.returnTo !== 'string' ||
-            new URL(body.input.returnTo, origin).origin !== origin) {
-          return json({ success: false, error: 'OAuth callback origin mismatch.' }, 400);
+        const returnTo = body.input?.returnTo;
+        if (typeof returnTo !== 'string') {
+          return json({ success: false, error: 'Authenticated client redirect required.' }, 400);
         }
+        const handoff = await startGoogleDriveAuthorization(userId, returnTo, env);
+        return json(handoff);
       }
-      const result = await invokeStorage(userId, body.operation || '', body.input, env);
-      if (body.operation === 'createGoogleDriveAuthorizationRequest') {
-        const value = result as { authorizationUrl?: string; nonce?: string; expiresAt?: string };
-        if (typeof value?.authorizationUrl !== 'string' || !/^[A-Za-z0-9_-]{20,}$/.test(value.nonce || '')) {
-          throw new Error('Kloks did not provide a valid OAuth authorization and nonce.');
-        }
-        const response = json({ authorizationUrl: value.authorizationUrl, expiresAt: value.expiresAt });
-        response.headers.set('set-cookie', oauthNonceCookie(value.nonce!, url.origin));
-        return response;
-      }
-      return json(result);
+      const operation = body.operation || '';
+      const result = await invokeStorage(userId, operation, decodeStorageRequest(operation, body.input), env);
+      return json(encodeStorageResponse(operation, result));
     }
   } catch (cause) {
     return json({ success: false, error: cause instanceof Error ? cause.message : 'Canonical service failed.' }, 400);

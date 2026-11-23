@@ -10,10 +10,11 @@ def test_vite_scaffold_mounts_both_external_protocols():
         assert (external / name).is_file(), f"{framework}: {name}"
     factory = (base / "src/backend/externalInterfaces.ts").read_text(encoding="utf-8")
     backend = (base / "src/backend/AppBackend.ts").read_text(encoding="utf-8")
-    drive_storage = (base / "src/backend/storage/googleDriveWorkspaceStorage.ts").read_text(encoding="utf-8")
+    routes = (base / "src/backend/storage/canonicalCapabilityRoutes.ts").read_text(encoding="utf-8")
     assert "process.env" not in backend
-    assert "process.env" not in drive_storage
-    assert "getGoogleDriveOAuthConfig(env" in drive_storage
+    assert "GoogleDriveWorkspaceService" not in backend
+    assert "startGoogleDriveAuthorization" in routes
+    assert not (base / "src/backend/storage/googleDriveWorkspaceStorage.ts").exists()
     adapter = (base / "src/backend/adapters/httpsAdapter.ts").read_text(encoding="utf-8")
     assert "getLuthSession" in factory
     assert "CapabilityRegistry" in factory

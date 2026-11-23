@@ -9,6 +9,7 @@ import { UiSessionControls } from './components/UiSessionControls.js';
 import { luthFetch } from '../libraries/client/luthAuthClient.js';
 import type { ScopedUniversalUiHost } from './pages/main/universalGraphHost.js';
 import { useAuthorizedUniversalUi } from './pages/main/useAuthorizedUniversalUi.js';
+import { LocalWorkingWorkspaceProvider } from './components/workspace/LocalWorkingWorkspaceProvider.js';
 
 function AuthenticatedApplication({ auth, universalUi }: {
   auth: ApplicationOidcAuth;
@@ -35,11 +36,11 @@ function AuthenticatedApplication({ auth, universalUi }: {
         setSelection(null);
         void auth.signOut();
       }}
-    /> : <MainPage
-      principalId={principalId} activeWorkspace={workspace}
-      agentChat={activeUi?.agentChat} graph={activeUi?.graph}
-      onSwitchWorkspace={() => setSelection(null)}
-    />}
+    /> : <LocalWorkingWorkspaceProvider principalId={principalId} workspace={workspace}>
+      <MainPage principalId={principalId} activeWorkspace={workspace}
+        agentChat={activeUi?.agentChat} graph={activeUi?.graph}
+        onSwitchWorkspace={() => setSelection(null)} />
+    </LocalWorkingWorkspaceProvider>}
   </>;
 }
 

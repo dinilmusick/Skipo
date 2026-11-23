@@ -37,7 +37,7 @@ def validate(root: Path) -> ChecklistResult:
             message=message,
             file_path=finding["path"],
             line=finding.get("line"),
-            suggestion="App deployments require only APP_URL; database URLs are optional and restricted to privileged control-plane services.",
+            suggestion="Use APP_URL only in ordinary Skipo applications; system database and storage secrets belong to Luth/Kloks/SRKL.",
         ))
     return ChecklistResult(
         aspect_id=ASPECT_ID,

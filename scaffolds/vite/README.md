@@ -61,3 +61,11 @@ separate release gate; a missing validator or failed check is not success.
 
 Never put secrets, tokens, or local user records in generated source files.
 Always preserve application-owned tabs and backend behavior during repairs.
+
+## Google Drive and workspace isolation
+
+The app uses Floks for workspace UI and Kloks for workspace/storage operations.
+The system-owned Google broker is the sole callback and token authority.
+Provider connections are user-owned and workspace folder roots are independent.
+A runtime without the canonical broker capability must not advertise Drive
+authorization. Only APP_URL is an application deployment variable.

@@ -13,13 +13,13 @@ def seed(root: Path, text: str) -> Path:
 
 
 def test_clean_canonical_environment(tmp_path):
-    seed(tmp_path, "SYSTEM_DATABASE_URL=postgres://example\\nAPP_URL=https://example.test\\n".replace("\\n", "\n"))
+    seed(tmp_path, "APP_URL=https://example.test\\n".replace("\\n", "\n"))
     assert diagnose(tmp_path)["ok"]
     assert verify(tmp_path)["ok"]
 
 
 def test_unknown_application_credential_fails_closed(tmp_path):
-    file = seed(tmp_path, "SYSTEM_DATABASE_URL=postgres://example\nAPP_URL=https://example.test\nUNDECLARED_API_TOKEN=secret\n")
+    file = seed(tmp_path, "APP_URL=https://example.test\nUNDECLARED_API_TOKEN=secret\n")
     original = file.read_bytes()
     assert not diagnose(tmp_path)["ok"]
     assert not plan(tmp_path)["ok"]
@@ -28,7 +28,7 @@ def test_unknown_application_credential_fails_closed(tmp_path):
 
 
 def test_deprecated_alias_repaired_without_changing_unknown_code(tmp_path):
-    seed(tmp_path, "SYSTEM_DATABASE_URL=postgres://example\nAPP_URL=https://example.test\n")
+    seed(tmp_path, "APP_URL=https://example.test\n")
     env = tmp_path / ".env"
     env.write_text("DEPM_GATEWAY_DOMAIN=https://app.example\n")
     owned = tmp_path / "custom.ts"

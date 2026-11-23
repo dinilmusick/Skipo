@@ -23,7 +23,7 @@ def make_project(root, env_text):
 
 
 def test_cli_diagnose_plan_repair_verify_lifecycle(tmp_path):
-    make_project(tmp_path, "SYSTEM_DATABASE_URL=postgres://example\nAPP_URL=https://default.example\n")
+    make_project(tmp_path, "APP_URL=https://default.example\n")
     env_file = tmp_path / ".env"
     env_file.write_text("DEPM_GATEWAY_DOMAIN=https://app.example\n")
 
@@ -45,7 +45,7 @@ def test_cli_diagnose_plan_repair_verify_lifecycle(tmp_path):
 
 
 def test_cli_repair_blocks_unknown_configuration_without_mutation(tmp_path):
-    make_project(tmp_path, "SYSTEM_DATABASE_URL=postgres://example\n")
+    make_project(tmp_path, "APP_URL=https://default.example\n")
     env_file = tmp_path / ".env"
     original = "DEPM_GATEWAY_DOMAIN=https://app.example\nUNDECLARED_TOKEN=value\n"
     env_file.write_text(original)
