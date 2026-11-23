@@ -67,6 +67,16 @@ describe('Skipo framework-root official Luth and guest boundary',()=>{
     expect(sender).toHaveBeenCalledTimes(2);
   });
 
+  it('never accepts legacy host cookies as an application session',async()=>{
+    const sender=vi.fn(); globalThis.fetch=sender as typeof fetch;
+    const request=new Request(origin+'/api/private',{
+      headers:{cookie:'luth-session=legacy-token; session=generic-token'},
+    });
+    expect(await getLuthSession(request,env)).toBeNull();
+    expect((await authenticateLuthRequest(request,env)).status).toBe(401);
+    expect(sender).not.toHaveBeenCalled();
+  });
+
   it('retired proxies cannot mint cookies or return browser bearer tokens',async()=>{
     const sender=vi.fn();globalThis.fetch=sender as typeof fetch;
     for(const path of ['/api/auth/login','/api/auth/admin/login','/api/auth/session']) {
