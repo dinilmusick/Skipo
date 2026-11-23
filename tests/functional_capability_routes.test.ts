@@ -4,6 +4,7 @@ import { fetchHandler } from '../scaffolds/vite/src/backend/adapters/httpsAdapte
 import { DEFAULT_LUTH_URL } from '@ultrst-armada/kloks/auth';
 
 let stubbedPrincipal: { id: string; email: string; name?: string } | null = null;
+const sessionCookie='ultrst_oidc_session=s1.'+'a'.repeat(16)+'.'+'b'.repeat(64);
 
 vi.mock('@ultrst-armada/kloks/backend/auth', async (importOriginal) => {
   const actual = await importOriginal<typeof import('@ultrst-armada/kloks/backend/auth')>();
@@ -18,7 +19,7 @@ vi.mock('@ultrst-armada/kloks/backend/auth', async (importOriginal) => {
             return {
               authenticated: true,
               user: stubbedPrincipal,
-              expiresAt: Date.now() + 3600000,
+              session: { id: 'verified-session', expiresAt: new Date(Date.now() + 3600000).toISOString() },
             };
           }
           return real.getSession(current);
@@ -69,7 +70,7 @@ describe('actual Vite Fetch ingress to canonical Kloks', () => {
       .mockResolvedValueOnce({ success: true, workspace: { id: 'ws-2', name: 'Created' } } as never);
 
     const get = await fetchHandler(new Request('http://localhost:3000/api/auth/workspaces', {
-      headers: { cookie: 'luth-session=valid', 'x-user-id': 'attacker' },
+      headers: { cookie: sessionCookie, 'x-user-id': 'attacker' },
     }), { APP_URL: 'http://localhost:3000' });
     expect(get.status).toBe(200);
     expect((await get.json()).workspaces[0].name).toBe('Real workspace');
@@ -79,15 +80,15 @@ describe('actual Vite Fetch ingress to canonical Kloks', () => {
 
     const post = await fetchHandler(new Request('http://localhost:3000/api/auth/workspaces', {
       method: 'POST',
-      headers: { cookie: 'luth-session=valid', 'content-type': 'application/json' },
+      headers: { cookie: sessionCookie, 'content-type': 'application/json' },
       body: JSON.stringify({ name: 'Created', userId: 'attacker', storageProvider: 'local_fs' }),
-    }));
+    }), { APP_URL: 'http://localhost:3000' });
     expect(post.status).toBe(201);
     expect((await post.json()).workspace.id).toBe('ws-2');
     expect(execute).toHaveBeenNthCalledWith(2, 'createWorkspace', {
       userId: 'verified-luth-user',
       workspace: { name: 'Created', storageProvider: 'local_fs' },
-      env: { WORKSPACE_APP_ID: 'my-app' },
+      env: { APP_URL: 'http://localhost:3000', WORKSPACE_APP_ID: 'my-app' },
     });
   });
 
@@ -97,19 +98,19 @@ describe('actual Vite Fetch ingress to canonical Kloks', () => {
       .mockResolvedValue({ connections: [] } as never);
     const forbidden = await fetchHandler(new Request('http://localhost:3000/api/auth/storage/invoke', {
       method: 'POST',
-      headers: { cookie: 'luth-session=valid', 'content-type': 'application/json' },
+      headers: { cookie: sessionCookie, 'content-type': 'application/json' },
       body: JSON.stringify({ operation: 'getConnectionsWithSecrets', input: {} }),
-    }));
+    }), { APP_URL: 'http://localhost:3000' });
     expect(forbidden.status).toBe(400);
     expect(execute).not.toHaveBeenCalled();
 
     const connections = await fetchHandler(new Request('http://localhost:3000/api/auth/storage/invoke', {
       method: 'POST',
-      headers: { cookie: 'luth-session=valid', 'content-type': 'application/json' },
+      headers: { cookie: sessionCookie, 'content-type': 'application/json' },
       body: JSON.stringify({ operation: 'getConnections', input: { userId: 'attacker' } }),
-    }));
+    }), { APP_URL: 'http://localhost:3000' });
     expect(connections.status).toBe(200);
-    expect(execute).toHaveBeenCalledWith('getConnections', { userId: 'verified-luth-user', env: { WORKSPACE_APP_ID: 'my-app' } });
+    expect(execute).toHaveBeenCalledWith('getConnections', { userId: 'verified-luth-user', env: { APP_URL: 'http://localhost:3000', WORKSPACE_APP_ID: 'my-app' } });
   });
 });
 
@@ -122,11 +123,11 @@ describe('Google Drive OAuth boundary over actual Vite ingress', () => {
       nonce: 'abcdefghijklmnopqrstuvwx12345678', state: 'signed',
     } as never);
     const response = await fetchHandler(new Request('http://localhost:3000/api/auth/storage/invoke', {
-      method: 'POST', headers: { cookie: 'luth-session=valid', 'content-type': 'application/json' },
+      method: 'POST', headers: { cookie: sessionCookie, 'content-type': 'application/json' },
       body: JSON.stringify({ operation: 'createGoogleDriveAuthorizationRequest', input: {
         callbackOrigin: 'http://localhost:3000', returnTo: 'http://localhost:3000/',
       } }),
-    }));
+    }), { APP_URL: 'http://localhost:3000' });
     expect(response.status).toBe(200);
     expect(response.headers.get('set-cookie')).toContain('HttpOnly');
     expect(response.headers.get('set-cookie')).toContain('skipo_google_drive_nonce=abcdefghijklmnopqrstuvwx12345678');
@@ -142,16 +143,16 @@ describe('Google Drive OAuth boundary over actual Vite ingress', () => {
       .mockResolvedValueOnce({ userId: 'verified-luth-user', returnTo: 'http://localhost:3000/' } as never)
       .mockResolvedValueOnce({ id: 'connection-1' } as never);
     const response = await fetchHandler(new Request('http://localhost:3000/api/auth/storage/google-drive/callback?state=signed&code=code-1', {
-      headers: { cookie: 'luth-session=valid; skipo_google_drive_nonce=abcdefghijklmnopqrstuvwx12345678' },
-    }));
+      headers: { cookie: sessionCookie+'; skipo_google_drive_nonce=abcdefghijklmnopqrstuvwx12345678' },
+    }), { APP_URL: 'http://localhost:3000' });
     expect(response.status).toBe(303);
     expect(response.headers.get('location')).toContain('googleDriveConnectionId=connection-1');
     expect(response.headers.get('set-cookie')).toContain('Max-Age=0');
     expect(execute).toHaveBeenNthCalledWith(1, 'verifyGoogleDriveAuthorizationState', {
-      state: 'signed', nonceCookie: 'abcdefghijklmnopqrstuvwx12345678', callbackOrigin: 'http://localhost:3000', env: {},
+      state: 'signed', nonceCookie: 'abcdefghijklmnopqrstuvwx12345678', callbackOrigin: 'http://localhost:3000', env: { APP_URL: 'http://localhost:3000' },
     });
     expect(execute).toHaveBeenNthCalledWith(2, 'completeGoogleDriveAuthorization', {
-      userId: 'verified-luth-user', code: 'code-1', env: {},
+      userId: 'verified-luth-user', code: 'code-1', env: { APP_URL: 'http://localhost:3000' },
     });
   });
 
@@ -160,8 +161,8 @@ describe('Google Drive OAuth boundary over actual Vite ingress', () => {
     const execute = vi.spyOn(StorageServiceFacade, 'execute')
       .mockResolvedValue({ userId: 'someone-else', returnTo: 'http://localhost:3000/' } as never);
     const response = await fetchHandler(new Request('http://localhost:3000/api/auth/storage/google-drive/callback?state=signed&code=code-1', {
-      headers: { cookie: 'luth-session=valid; skipo_google_drive_nonce=abcdefghijklmnopqrstuvwx12345678' },
-    }));
+      headers: { cookie: sessionCookie+'; skipo_google_drive_nonce=abcdefghijklmnopqrstuvwx12345678' },
+    }), { APP_URL: 'http://localhost:3000' });
     expect(response.status).toBe(400);
     expect(execute).toHaveBeenCalledTimes(1);
   });
