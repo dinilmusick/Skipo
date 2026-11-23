@@ -44,8 +44,8 @@ describe("Skipo external interfaces", () => {
     await expect(broken.invoke("bad.output", { value: 1 }, { principal: null, transport: "http", requestId: "test" })).rejects.toMatchObject({ code: "INVALID_OUTPUT", expose: false });
   });
   it("normalizes errors and hides internal exception messages", async () => {
-    const registry = new CapabilityRegistry({ execute: async () => { throw new Error("secret database detail"); } }).register({ id: "throws", description: "Throws.", inputSchema, outputSchema, invocation: { serviceId: "x", operationId: "y" }, access: "public" });
-    const http = createExternalHttpHandler({ registry, authenticate: async () => null });
+    const registry = new CapabilityRegistry({ execute: async () => { throw new Error("secret database detail"); } }, [{ id: "throws", description: "Throws.", inputSchema, outputSchema, invocation: { serviceId: "x", operationId: "y" }, access: "authenticated" }]);
+    const http = createExternalHttpHandler({ registry, authenticate: async () => ({ userId: "u1" }) });
     const result = await http(new Request("https://app.test/api/capabilities/throws/invoke", { method: "POST", body: JSON.stringify({ value: 1 }) }));
     expect(await result!.json()).toEqual({ error: { code: "INTERNAL_ERROR", message: "Internal server error" } });
     const mcp = createMcpHandler({ registry, authenticate: async () => null });
