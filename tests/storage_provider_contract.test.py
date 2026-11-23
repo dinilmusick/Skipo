@@ -69,7 +69,8 @@ def test_minimal_generator_has_live_floks_storage_gateway(tmp_path):
     assert "/api/auth/workspaces" in gate
     assert "storageOptions={[]}" not in app
     assert "workspaces={workspaces}" not in app
-\n
+
+
 def test_local_first_provider_is_composed_from_kloks_and_luth():
     client = (VITE / "src/frontend/components/workspace/createLocalWorkingWorkspace.ts").read_text()
     provider = (VITE / "src/frontend/components/workspace/LocalWorkingWorkspaceProvider.tsx").read_text()

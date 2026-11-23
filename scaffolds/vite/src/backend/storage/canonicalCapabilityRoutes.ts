@@ -10,7 +10,6 @@ export const BROWSER_STORAGE_OPERATIONS = Object.freeze([
   'listBackblazeConnectionBuckets',
   'listGoogleDriveFolders',
   'getGoogleDriveAccountIdentity',
-  'selectGoogleDriveRootFolder',
   'testGoogleDriveConnection',
   'listWorkspaceStorageFiles',
   'readWorkspaceStorageFile',

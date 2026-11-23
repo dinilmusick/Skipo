@@ -53,7 +53,7 @@ describe('Kloks OPFS composition: one logical workspace, durable local-first syn
     await alice.write('note.txt','private');
     await expect(bob.read('../note.txt')).rejects.toThrow('Invalid workspace-relative path');
     await expect(bob.read('.skipo/pending.json')).rejects.toThrow('Invalid workspace-relative path');
-    expect(await bob.read('note.txt')).not.toBeInstanceOf(Uint8Array);
+    await expect(bob.read('note.txt')).rejects.toThrow('invalid file envelope');
   });
 
   it('does not create remote duplicates for local workspaces', async () => {

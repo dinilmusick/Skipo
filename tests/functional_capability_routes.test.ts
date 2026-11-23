@@ -249,7 +249,8 @@ describe('Workspace-root isolation and provider I/O through the actual Vite ingr
     expect(data.providers[1].available).toBe(true);
   });
 });
-\n
+
+
 describe('portable binary cache gateway with mocked canonical Kloks', () => {
   it('transports a remote binary file through same-origin JSON safely', async () => {
     stubLuthSession('verified-luth-user');
