@@ -173,13 +173,20 @@ export async function invokeStorage(
   const result = await StorageServiceFacade.execute(operation, {
     ...scope, userId, env: workspaceEnvironment(env),
   });
-  if (operation === 'getProviderCapabilities' && !getCanonicalStorageBroker(env) &&
-      Array.isArray(result)) {
-    // Never claim browser Google authorization is available without a broker binding.
-    return result.map(value => value && typeof value === 'object' &&
+  if (operation === 'getProviderCapabilities' && !getCanonicalStorageBroker(env)) {
+    // Never claim browser Google authorization is available without the server
+    // broker binding, independent of the Kloks facade's response envelope.
+    const disableGoogle = (rows: unknown[]): unknown[] => rows.map(value =>
+      value && typeof value === 'object' &&
       (value as { id?: string }).id === 'google_drive'
-      ? { ...value, available: false, enabled: false, canAuthorize: false,
-          reason: 'Canonical Google Drive broker unavailable.' } : value);
+        ? { ...value, available: false, enabled: false, canAuthorize: false,
+            reason: 'Canonical Google Drive broker unavailable.' } : value);
+    if (Array.isArray(result)) return disableGoogle(result);
+    if (result && typeof result === 'object') {
+      const payload = result as Record<string, unknown>;
+      if (Array.isArray(payload.providers)) return { ...payload, providers: disableGoogle(payload.providers) };
+      if (Array.isArray(payload.capabilities)) return { ...payload, capabilities: disableGoogle(payload.capabilities) };
+    }
   }
   return result;
 }

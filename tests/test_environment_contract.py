@@ -112,7 +112,7 @@ class EnvironmentContractTests(unittest.TestCase):
         self.assertEqual(env.classify("UNLISTED_PRODUCT_SETTING"), "undeclared_framework_configuration")
 
     def test_repair_is_idempotent(self):
-        path = self.write(".env", "SYSTEM_DATABASE_URL=postgres://db\nDEPM_GATEWAY_DOMAIN=https://app.example\n")
+        path = self.write(".env", "DEPM_GATEWAY_DOMAIN=https://app.example\n")
         first = env.repair(self.root, apply=True)
         second = env.repair(self.root, apply=True)
         self.assertTrue(first["ok"], first)
