@@ -37,7 +37,7 @@ describe('Skipo Vite canonical Luth boundary', () => {
     });
     globalThis.fetch = sender as typeof fetch;
     const request = new Request(origin+'/api/workspaces', {
-      headers: { cookie, 'x-user-id':'attacker-user',
+      headers: { cookie:'__Host-skipo_guest=opaque; '+cookie, 'x-user-id':'attacker-user',
         'x-user-role':'admin', 'x-app-id':'srkl', authorization:'Bearer attacker' },
     });
     const session=await getLuthSession(request,env);
