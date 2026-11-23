@@ -55,10 +55,15 @@ class EnvironmentContractTests(unittest.TestCase):
         self.assertEqual(path.read_text(encoding="utf-8"), before)
 
     def test_missing_required_variable_blocks_plan(self):
-        (self.root / ".env.example").write_text("APP_URL=https://app.example\n", encoding="utf-8")
+        (self.root / ".env.example").write_text("SYSTEM_DATABASE_URL=postgres://example\n", encoding="utf-8")
         result = env.plan(self.root)
         self.assertFalse(result["ok"])
         self.assertIn("missing_required", [x["classification"] for x in result["blocked_findings"]])
+
+    def test_app_origin_only_is_sufficient_for_canonical_app_deployment(self):
+        (self.root / ".env.example").write_text("APP_URL=https://app.example\n", encoding="utf-8")
+        result = env.verify(self.root)
+        self.assertTrue(result["ok"], result)
 
     def test_conflicting_alias_and_canonical_values_are_not_overwritten(self):
         path = self.write(".env", "SYSTEM_DATABASE_URL=postgres://db\nDEPM_GATEWAY_DOMAIN=https://old.example\nAPP_URL=https://new.example\n")
