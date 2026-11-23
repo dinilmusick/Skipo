@@ -1,9 +1,13 @@
 import { afterEach, describe, expect, it, vi } from 'vitest';
 import { WorkspaceServiceFacade, StorageServiceFacade } from '@ultrst-armada/kloks/backend/krnl-services';
-import { fetchHandler } from '../scaffolds/vite/src/backend/adapters/httpsAdapter.js';
+import { fetchHandler as rawFetchHandler } from '../scaffolds/vite/src/backend/adapters/httpsAdapter.js';
+
+const fetchHandler = (request: Request, env: Record<string, unknown> = {}) =>
+  rawFetchHandler(request, { APP_URL: 'http://localhost:3000', ...env });
 import { DEFAULT_LUTH_URL } from '@ultrst-armada/kloks/auth';
 
 let stubbedPrincipal: { id: string; email: string; name?: string } | null = null;
+const sessionCookie = 'ultrst_oidc_session=s1.' + 'a'.repeat(16) + '.' + 'b'.repeat(64);
 
 vi.mock('@ultrst-armada/kloks/backend/auth', async (importOriginal) => {
   const actual = await importOriginal<typeof import('@ultrst-armada/kloks/backend/auth')>();
@@ -18,7 +22,7 @@ vi.mock('@ultrst-armada/kloks/backend/auth', async (importOriginal) => {
             return {
               authenticated: true,
               user: stubbedPrincipal,
-              expiresAt: Date.now() + 3600000,
+              session: { id: 'verified-session', expiresAt: new Date(Date.now() + 3600000).toISOString() },
             };
           }
           return real.getSession(current);
@@ -69,7 +73,7 @@ describe('actual Vite Fetch ingress to canonical Kloks', () => {
       .mockResolvedValueOnce({ success: true, workspace: { id: 'ws-2', name: 'Created' } } as never);
 
     const get = await fetchHandler(new Request('http://localhost:3000/api/auth/workspaces', {
-      headers: { cookie: 'luth-session=valid', 'x-user-id': 'attacker' },
+      headers: { cookie: sessionCookie, 'x-user-id': 'attacker' },
     }), { APP_URL: 'http://localhost:3000' });
     expect(get.status).toBe(200);
     expect((await get.json()).workspaces[0].name).toBe('Real workspace');
@@ -79,7 +83,7 @@ describe('actual Vite Fetch ingress to canonical Kloks', () => {
 
     const post = await fetchHandler(new Request('http://localhost:3000/api/auth/workspaces', {
       method: 'POST',
-      headers: { cookie: 'luth-session=valid', 'content-type': 'application/json' },
+      headers: { cookie: sessionCookie, 'content-type': 'application/json' },
       body: JSON.stringify({ name: 'Created', userId: 'attacker', storageProvider: 'local_fs' }),
     }));
     expect(post.status).toBe(201);
@@ -87,7 +91,7 @@ describe('actual Vite Fetch ingress to canonical Kloks', () => {
     expect(execute).toHaveBeenNthCalledWith(2, 'createWorkspace', {
       userId: 'verified-luth-user',
       workspace: { name: 'Created', storage: { provider: 'local_fs' }, storageProvider: 'local_fs' },
-      env: { WORKSPACE_APP_ID: 'my-app' },
+      env: { APP_URL: 'http://localhost:3000', WORKSPACE_APP_ID: 'my-app' },
     });
   });
 
@@ -97,7 +101,7 @@ describe('actual Vite Fetch ingress to canonical Kloks', () => {
       .mockResolvedValue({ success: true, workspace: { id: 'ws-2' } } as never);
     const response = await fetchHandler(new Request('http://localhost:3000/api/auth/workspaces', {
       method: 'POST',
-      headers: { cookie: 'luth-session=valid', 'content-type': 'application/json' },
+      headers: { cookie: sessionCookie, 'content-type': 'application/json' },
       body: JSON.stringify({
         name: 'Created', storageProvider: 'local_fs', ownerUserId: 'attacker',
         googleAccessToken: 'forbidden', authSecret: 'forbidden',
@@ -108,7 +112,7 @@ describe('actual Vite Fetch ingress to canonical Kloks', () => {
     expect(execute).toHaveBeenCalledWith('createWorkspace', {
       userId: 'verified-luth-user',
       workspace: { name: 'Created', storage: { provider: 'local_fs' }, storageProvider: 'local_fs' },
-      env: { WORKSPACE_APP_ID: 'my-app' },
+      env: { APP_URL: 'http://localhost:3000', WORKSPACE_APP_ID: 'my-app' },
     });
   });
 
@@ -118,7 +122,7 @@ describe('actual Vite Fetch ingress to canonical Kloks', () => {
       .mockResolvedValue({ connections: [] } as never);
     const forbidden = await fetchHandler(new Request('http://localhost:3000/api/auth/storage/invoke', {
       method: 'POST',
-      headers: { cookie: 'luth-session=valid', 'content-type': 'application/json' },
+      headers: { cookie: sessionCookie, 'content-type': 'application/json' },
       body: JSON.stringify({ operation: 'getConnectionsWithSecrets', input: {} }),
     }));
     expect(forbidden.status).toBe(400);
@@ -126,11 +130,11 @@ describe('actual Vite Fetch ingress to canonical Kloks', () => {
 
     const connections = await fetchHandler(new Request('http://localhost:3000/api/auth/storage/invoke', {
       method: 'POST',
-      headers: { cookie: 'luth-session=valid', 'content-type': 'application/json' },
+      headers: { cookie: sessionCookie, 'content-type': 'application/json' },
       body: JSON.stringify({ operation: 'getConnections', input: { userId: 'attacker' } }),
     }));
     expect(connections.status).toBe(200);
-    expect(execute).toHaveBeenCalledWith('getConnections', { userId: 'verified-luth-user', env: { WORKSPACE_APP_ID: 'my-app' } });
+    expect(execute).toHaveBeenCalledWith('getConnections', { userId: 'verified-luth-user', env: { APP_URL: 'http://localhost:3000', WORKSPACE_APP_ID: 'my-app' } });
   });
 });
 
@@ -142,7 +146,7 @@ describe('Google Drive OAuth boundary over the actual Vite ingress', () => {
     stubLuthSession('verified-luth-user');
     const execute = vi.spyOn(StorageServiceFacade, 'execute');
     const response = await fetchHandler(new Request('http://localhost:3000/api/auth/storage/invoke', {
-      method: 'POST', headers: { cookie: 'luth-session=valid', 'content-type': 'application/json' },
+      method: 'POST', headers: { cookie: sessionCookie, 'content-type': 'application/json' },
       body: JSON.stringify({ operation: 'createGoogleDriveAuthorizationRequest', input: {
         returnTo: 'http://localhost:3000/',
       } }),
@@ -157,7 +161,7 @@ describe('Google Drive OAuth boundary over the actual Vite ingress', () => {
     const requestAuthorization = vi.fn().mockResolvedValue({ authorizationUrl: handoff });
     const execute = vi.spyOn(StorageServiceFacade, 'execute');
     const response = await fetchHandler(new Request('http://localhost:3000/api/auth/storage/invoke', {
-      method: 'POST', headers: { cookie: 'luth-session=valid', 'content-type': 'application/json' },
+      method: 'POST', headers: { cookie: sessionCookie, 'content-type': 'application/json' },
       body: JSON.stringify({ operation: 'createGoogleDriveAuthorizationRequest', input: {
         userId: 'attacker', returnTo: 'http://localhost:3000/',
       } }),
@@ -179,7 +183,7 @@ describe('Google Drive OAuth boundary over the actual Vite ingress', () => {
     const execute = vi.spyOn(StorageServiceFacade, 'execute');
     const response = await fetchHandler(new Request(
       'http://localhost:3000/api/auth/storage/google-drive/callback?state=signed&code=secret',
-      { headers: { cookie: 'luth-session=valid' } },
+      { headers: { cookie: sessionCookie } },
     ));
     expect(response.status).toBe(410);
     expect(execute).not.toHaveBeenCalled();
@@ -189,7 +193,7 @@ describe('Google Drive OAuth boundary over the actual Vite ingress', () => {
     stubLuthSession('verified-luth-user');
     const requestAuthorization = vi.fn().mockResolvedValue({ authorizationUrl: handoff });
     const response = await fetchHandler(new Request('http://localhost:3000/api/auth/storage/invoke', {
-      method: 'POST', headers: { cookie: 'luth-session=valid', 'content-type': 'application/json' },
+      method: 'POST', headers: { cookie: sessionCookie, 'content-type': 'application/json' },
       body: JSON.stringify({ operation: 'createGoogleDriveAuthorizationRequest',
         input: { returnTo: 'https://attacker.example.invalid/callback' } }),
     }), { APP_URL: 'http://localhost:3000', CANONICAL_STORAGE_BROKER: { requestAuthorization } });
@@ -209,7 +213,7 @@ describe('Workspace-root isolation and provider I/O through the actual Vite ingr
     const execute = vi.spyOn(StorageServiceFacade, 'execute')
       .mockResolvedValue({ success: true } as never);
     const response = await fetchHandler(new Request('http://localhost:3000/api/auth/storage/invoke', {
-      method: 'POST', headers: { cookie: 'luth-session=valid', 'content-type': 'application/json' },
+      method: 'POST', headers: { cookie: sessionCookie, 'content-type': 'application/json' },
       body: JSON.stringify({ operation: 'writeWorkspaceStorageFile', input: {
         workspaceId: 'ws-a', connectionId: 'attacker-connection', rootFolderId: 'attacker-root',
         folderPrefix: 'attacker-prefix', relativePath: 'song.json', content: '{}',
@@ -220,7 +224,7 @@ describe('Workspace-root isolation and provider I/O through the actual Vite ingr
       workspaceId: 'ws-a', relativePath: 'song.json', content: '{}',
       connectionId: 'owned-connection', rootFolderId: 'root-a',
       folderPrefix: 'owner-app-workspace', userId: 'verified-luth-user',
-      env: { WORKSPACE_APP_ID: 'my-app' },
+      env: { APP_URL: 'http://localhost:3000', WORKSPACE_APP_ID: 'my-app' },
     });
   });
 
@@ -229,7 +233,7 @@ describe('Workspace-root isolation and provider I/O through the actual Vite ingr
     vi.spyOn(WorkspaceServiceFacade, 'execute').mockResolvedValue({ workspaces: [] } as never);
     const execute = vi.spyOn(StorageServiceFacade, 'execute');
     const response = await fetchHandler(new Request('http://localhost:3000/api/auth/storage/invoke', {
-      method: 'POST', headers: { cookie: 'luth-session=valid', 'content-type': 'application/json' },
+      method: 'POST', headers: { cookie: sessionCookie, 'content-type': 'application/json' },
       body: JSON.stringify({ operation: 'readWorkspaceStorageFile', input: {
         workspaceId: 'someone-elses-workspace', relativePath: 'private.json',
       } }),
@@ -246,7 +250,7 @@ describe('Workspace-root isolation and provider I/O through the actual Vite ingr
     }] } as never);
     const execute = vi.spyOn(StorageServiceFacade, 'execute');
     const response = await fetchHandler(new Request('http://localhost:3000/api/auth/storage/invoke', {
-      method: 'POST', headers: { cookie: 'luth-session=valid', 'content-type': 'application/json' },
+      method: 'POST', headers: { cookie: sessionCookie, 'content-type': 'application/json' },
       body: JSON.stringify({ operation: 'readWorkspaceStorageFile', input: {
         workspaceId: 'ws-a', relativePath: '../private.json',
       } }),
@@ -261,7 +265,7 @@ describe('Workspace-root isolation and provider I/O through the actual Vite ingr
       providers: [{ id: 'google_drive', available: true }, { id: 'backblaze_b2', available: true }],
     } as never);
     const response = await fetchHandler(new Request('http://localhost:3000/api/auth/storage/invoke', {
-      method: 'POST', headers: { cookie: 'luth-session=valid', 'content-type': 'application/json' },
+      method: 'POST', headers: { cookie: sessionCookie, 'content-type': 'application/json' },
       body: JSON.stringify({ operation: 'getProviderCapabilities', input: {} }),
     }));
     expect(response.status).toBe(200);
@@ -286,13 +290,13 @@ describe('portable binary cache gateway with mocked canonical Kloks', () => {
       .mockResolvedValueOnce(new Uint8Array([0, 127, 128, 255]) as never)
       .mockResolvedValueOnce({ success: true } as never);
     const get = await fetchHandler(new Request('http://localhost:3000/api/auth/storage/invoke', {
-      method: 'POST', headers: { cookie: 'luth-session=valid', 'content-type': 'application/json' },
+      method: 'POST', headers: { cookie: sessionCookie, 'content-type': 'application/json' },
       body: JSON.stringify({operation: 'readWorkspaceStorageFile',input: { workspaceId:'ws-a', relativePath:'audio/test.bin' } }),
     }));
     expect(get.status).toBe(200);
     expect(await get.json()).toEqual({ found: true, contentBase64: 'AH+A/w==' });
     const post = await fetchHandler(new Request('http://localhost:3000/api/auth/storage/invoke', {
-      method: 'POST', headers: { cookie: 'luth-session=valid', 'content-type': 'application/json' },
+      method: 'POST', headers: { cookie: sessionCookie, 'content-type': 'application/json' },
       body: JSON.stringify({operation: 'writeWorkspaceStorageFile',input: {
         workspaceId: 'ws-a', relativePath:'audio/test.bin', contentBase64: 'AH+A/w==',
       }}),

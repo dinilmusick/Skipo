@@ -3,10 +3,23 @@ import { DEFAULT_LUTH_URL } from '@ultrst-armada/kloks/auth';
 import { appId } from '../ecosystem/appIdentity_Pure.js';
 
 export const SKIPO_OAUTH_APP_ID = appId;
-export type SkipoVerifiedPrincipal = { id: string; email: string; name?: string; roles?: string[] };
+export type SkipoVerifiedPrincipal = { id: string; email: string; name?: string };
+export type SkipoVerifiedApplicationSession = {
+  authenticated: true;
+  user: SkipoVerifiedPrincipal;
+  session: { id: string; expiresAt?: string };
+};
 
 function config(request: Request, env: Record<string, unknown>): Record<string, unknown> {
-  return { ...env, APP_URL: env.APP_URL || new URL(request.url).origin };
+  // The deployment's APP_URL is immutable authority, never the caller's Host.
+  const origin = env.APP_URL;
+  if (typeof origin !== 'string' || !origin.trim()) throw new Error('APP_URL_REQUIRED');
+  const parsed = new URL(origin);
+  if (parsed.origin !== origin || new URL(request.url).origin !== parsed.origin)
+    throw new Error('APPLICATION_ORIGIN_MISMATCH');
+  // Ensure this consumer always uses Luth's canonical portable BFF, not an
+  // application-local authentication database from older deployments.
+  return { APP_URL: parsed.origin };
 }
 
 /** Kloks owns the public-client PKCE flow and the first-party HttpOnly cookie. */
@@ -26,7 +39,29 @@ export async function handleSkipoApplicationOAuth(
 }
 
 function hasAppSession(request: Request) {
-  return /(?:^|;\s*)(?:__Host-)?(?:ultrst_oidc_session|luth-session)=/.test(request.headers.get('cookie') || '');
+  return /(?:^|;\\s*)(?:__Host-)?ultrst_oidc_session=/.test(request.headers.get('cookie') || '');
+}
+
+/** A generic Luth UserInfo token is not an audience/workspace operation grant.
+ * Only a verified first-party session has a genuine per-session identity. */
+export async function getSkipoApplicationSession(
+  request: Request, env: Record<string, unknown> = {},
+): Promise<SkipoVerifiedApplicationSession | null> {
+  if (!hasAppSession(request)) return null;
+  try {
+    const value = await createCanonicalApplicationOAuthBff(
+      request, config(request, env), SKIPO_OAUTH_APP_ID,
+    ).getSession(request);
+    if (!value?.authenticated || !value.user?.id || !value.user.email ||
+        !value.session?.id) return null;
+    return { authenticated: true,
+      user: { id: value.user.id, email: value.user.email,
+        name: typeof value.user.name === 'string' ? value.user.name : undefined },
+      session: { id: value.session.id,
+        expiresAt: typeof value.session.expiresAt === 'string' ?
+          value.session.expiresAt : undefined },
+    };
+  } catch { return null; }
 }
 
 /** Official UserInfo validates machine bearers; never trust a claimed ID or key. */
@@ -35,21 +70,9 @@ export async function getSkipoApplicationPrincipal(
   upstream: typeof fetch = fetch,
 ): Promise<SkipoVerifiedPrincipal | null> {
   if (hasAppSession(request)) {
-    try {
-      const session = await createCanonicalApplicationOAuthBff(
-        request, config(request, env), SKIPO_OAUTH_APP_ID,
-      ).getSession(request);
-      if (session?.authenticated && session.user?.id && session.user.email) {
-        return {
-          id: session.user.id,
-          email: session.user.email,
-          name: session.user.name,
-          roles: Array.isArray((session.user as any).roles) ? (session.user as any).roles : undefined,
-        };
-      }
-    } catch { /* Fail closed on an invalid or unavailable first-party session. */ }
-    return null;
+    return (await getSkipoApplicationSession(request, env))?.user ?? null;
   }
+
   const bearer = /^Bearer\s+([A-Za-z0-9._~-]+)$/i.exec(
     request.headers.get('authorization') || '',
   );
@@ -75,19 +98,12 @@ export async function getSkipoApplicationPrincipal(
       ? body.email
       : typeof nested.email === 'string' && nested.email.length > 0
         ? nested.email
-        : 'user@application.local';
-    const roles = Array.isArray(body.roles)
-      ? body.roles.map(String)
-      : Array.isArray(nested.roles)
-        ? nested.roles.map(String)
-        : undefined;
-    return resolvedId
-      ? {
-          id: resolvedId,
-          email,
-          name: typeof body.name === 'string' ? body.name : typeof nested.name === 'string' ? nested.name : undefined,
-          roles,
-        }
+        : null;
+    // UserInfo never conveys privileged application roles.
+    return resolvedId && email
+      ? { id: resolvedId, email,
+          name: typeof body.name === 'string' ? body.name :
+            typeof nested.name === 'string' ? nested.name : undefined }
       : null;
   } catch { return null; }
 }

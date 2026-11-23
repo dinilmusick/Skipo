@@ -60,6 +60,11 @@ class EnvironmentContractTests(unittest.TestCase):
         self.assertFalse(result["ok"])
         self.assertIn("missing_required", [x["classification"] for x in result["blocked_findings"]])
 
+    def test_app_origin_only_is_sufficient_for_canonical_app_deployment(self):
+        (self.root / ".env.example").write_text("APP_URL=https://app.example\\n".replace("\\n", "\n"), encoding="utf-8")
+        result = env.verify(self.root)
+        self.assertTrue(result["ok"], result)
+
     def test_conflicting_alias_and_canonical_values_are_not_overwritten(self):
         path = self.write(".env", "DEPM_GATEWAY_DOMAIN=https://old.example\nAPP_URL=https://new.example\n")
         before = path.read_text(encoding="utf-8")
