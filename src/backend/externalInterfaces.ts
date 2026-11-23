@@ -55,7 +55,8 @@ export function createAppExternalInterfaces(
     return {
       userId: String(session.user.id),
       sessionId: String(session.session?.id ?? ''),
-      roles: Array.isArray(session.user.roles) ? session.user.roles.map(String) : [],
+      // An OAuth identity is not a target-side capability grant.
+      roles: [],
     };
   };
   async function executionBindings(request: Request) {

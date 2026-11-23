@@ -37,7 +37,7 @@ def validate(root: Path) -> ChecklistResult:
             message=message,
             file_path=finding["path"],
             line=finding.get("line"),
-            suggestion="Use only SYSTEM_DATABASE_URL, SYSTEM_DATABASE_URL_2, SYSTEM_DATABASE_URL_3 and APP_URL; declare genuinely product-specific settings in architecture/environment/contract.json.",
+            suggestion="App deployments require only APP_URL; database URLs are optional and restricted to privileged control-plane services.",
         ))
     return ChecklistResult(
         aspect_id=ASPECT_ID,

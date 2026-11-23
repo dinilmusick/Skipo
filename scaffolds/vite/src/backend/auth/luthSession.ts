@@ -1,4 +1,4 @@
-import { getSkipoApplicationPrincipal } from './applicationOAuthBff.js';
+import { getSkipoApplicationPrincipal, getSkipoApplicationSession } from './applicationOAuthBff.js';
 
 const PUBLIC_PATHS = new Set(['/health', '/api/health', '/api/public/routes']);
 
@@ -7,9 +7,7 @@ const PUBLIC_PATHS = new Set(['/health', '/api/health', '/api/public/routes']);
 export async function getLuthSession(
   request: Request, env: Record<string, unknown> = {},
 ) {
-  const user = await getSkipoApplicationPrincipal(request, env);
-  return user ? { authenticated: true as const, user,
-    session: { id: 'verified-by-kloks' } } : null;
+  return getSkipoApplicationSession(request, env);
 }
 
 /** Never use a caller-supplied x-user-id, account ID, API key or query token. */
@@ -29,6 +27,10 @@ export async function authenticateLuthRequest(
   headers.delete('x-user-email');
   headers.delete('x-user-role');
   headers.delete('x-session-id');
+  headers.delete('x-app-id');
+  // A generic UserInfo bearer is checked by Luth, but must never be
+  // accidentally reused as a target-specific cross-app grant.
+  headers.delete('authorization');
   headers.set('x-user-id', user.id);
   headers.set('x-user-email', user.email);
   headers.set('x-user-role', 'user');
