@@ -29,7 +29,8 @@ def test_generic_generator_first_party_verified_gate_and_real_workspaces(tmp_pat
     assert 'LuthOidcGate' in app
     assert 'getAuthHeaders' not in app
     assert 'Date.now()' not in app
-    assert '/api/workspaces' in app
+    assert '/api/auth/workspaces' in app
+    assert 'principalId === selection?.principalId' in app
     assert 'createCanonicalApplicationOAuthBff' in bff
     assert "const appId = 'universaldemo'" in bff
     assert 'getSkipoApplicationPrincipal' in guard
