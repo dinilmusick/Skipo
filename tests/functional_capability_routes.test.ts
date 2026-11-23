@@ -267,6 +267,9 @@ describe('Workspace-root isolation and provider I/O through the actual Vite ingr
     expect(response.status).toBe(200);
     const data = await response.json();
     expect(data.providers[0].available).toBe(false);
+    expect(data.providers[0].enabled).toBe(false);
+    expect(data.providers[0].canCreateConnection).toBe(false);
+    expect(data.providers[0].unavailableReason).toBe('CANONICAL_GOOGLE_DRIVE_BROKER_UNAVAILABLE');
     expect(data.providers[1].available).toBe(true);
   });
 });

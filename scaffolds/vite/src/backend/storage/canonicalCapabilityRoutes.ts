@@ -198,7 +198,10 @@ export async function invokeStorage(
     const disableGoogle = (rows: unknown[]): unknown[] => rows.map(value =>
       value && typeof value === 'object' &&
       (value as { id?: string }).id === 'google_drive'
-        ? { ...value, available: false, enabled: false, canAuthorize: false,
+        ? { ...value, available: false, enabled: false,
+            canAuthorize: false, canCreateConnection: false,
+            availabilityReason: 'Canonical Google Drive broker unavailable.',
+            unavailableReason: 'CANONICAL_GOOGLE_DRIVE_BROKER_UNAVAILABLE',
             reason: 'Canonical Google Drive broker unavailable.' } : value);
     if (Array.isArray(result)) return disableGoogle(result);
     if (result && typeof result === 'object') {
