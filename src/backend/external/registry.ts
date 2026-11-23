@@ -32,6 +32,39 @@ export function validateCapabilityValue(schema: JsonSchema, value: unknown, path
   else if (schema.type === "null" && value !== null) errors.push(path + " must be null");
   return errors;
 }
+/** Only the explicitly implemented JSON Schema subset may govern an executable endpoint. */
+function validateRegisteredSchema(schema: unknown, path: string, depth = 0): void {
+  if (depth > 16 || !schema || typeof schema !== "object" || Array.isArray(schema)) {
+    throw new ExternalInterfaceError("INVALID_REQUEST", path + " must be a bounded JSON Schema object.", 400);
+  }
+  const value = schema as Record<string, unknown>;
+  const allowed = new Set(["type", "properties", "required", "additionalProperties", "items", "enum", "minimum", "maximum", "minLength", "maxLength"]);
+  if (Object.keys(value).some(key => !allowed.has(key))) throw new ExternalInterfaceError("INVALID_REQUEST", path + " contains an unsupported JSON Schema keyword.", 400);
+  if (!["object", "array", "string", "number", "integer", "boolean", "null"].includes(String(value.type))) {
+    throw new ExternalInterfaceError("INVALID_REQUEST", path + " requires an explicit supported type.", 400);
+  }
+  if (value.additionalProperties !== undefined && (value.type !== "object" || typeof value.additionalProperties !== "boolean")) {
+    throw new ExternalInterfaceError("INVALID_REQUEST", path + " has invalid additionalProperties.", 400);
+  }
+  if (value.properties !== undefined) {
+    if (value.type !== "object" || !value.properties || typeof value.properties !== "object" || Array.isArray(value.properties)) throw new ExternalInterfaceError("INVALID_REQUEST", path + " has invalid properties.", 400);
+    for (const [name, child] of Object.entries(value.properties)) {
+      if (["__proto__", "prototype", "constructor"].includes(name)) throw new ExternalInterfaceError("INVALID_REQUEST", path + " has unsafe property names.", 400);
+      validateRegisteredSchema(child, path + ".properties." + name, depth + 1);
+    }
+  }
+  if (value.required !== undefined) {
+    if (value.type !== "object" || !Array.isArray(value.required) || value.required.some(name => typeof name !== "string" || !(name in (value.properties as Record<string, unknown> ?? {})))) throw new ExternalInterfaceError("INVALID_REQUEST", path + " has invalid required fields.", 400);
+  }
+  if (value.items !== undefined) {
+    if (value.type !== "array") throw new ExternalInterfaceError("INVALID_REQUEST", path + " has items on a non-array.", 400);
+    validateRegisteredSchema(value.items, path + ".items", depth + 1);
+  }
+  if (value.type === "array" && value.items === undefined) throw new ExternalInterfaceError("INVALID_REQUEST", path + " requires items.", 400);
+  if (value.enum !== undefined && (!Array.isArray(value.enum) || value.enum.length === 0)) throw new ExternalInterfaceError("INVALID_REQUEST", path + " has invalid enum.", 400);
+  for (const key of ["minimum", "maximum", "minLength", "maxLength"]) if (value[key] !== undefined && (typeof value[key] !== "number" || !Number.isFinite(value[key]))) throw new ExternalInterfaceError("INVALID_REQUEST", path + " has invalid " + key + ".", 400);
+}
+
 export class CapabilityRegistry {
   private readonly capabilities = new Map<string, ApplicationCapability>();
   private readonly staticFacadeIds = new Set<string>();
@@ -47,7 +80,12 @@ export class CapabilityRegistry {
   }
   register(capability: ApplicationCapability): this {
     if (!/^[a-zA-Z0-9][a-zA-Z0-9._:-]{1,127}$/.test(capability.id)) throw new ExternalInterfaceError("INVALID_REQUEST", "Capability ID is invalid.", 400);
-    if (!capability.description.trim() || !capability.invocation.serviceId || !capability.invocation.operationId) throw new ExternalInterfaceError("INVALID_REQUEST", "Capability description and invocation mapping are required.", 400);
+    if (typeof capability.description !== "string" || !capability.description.trim() || !capability.invocation || typeof capability.invocation.serviceId !== "string" || !capability.invocation.serviceId.trim() || typeof capability.invocation.operationId !== "string" || !capability.invocation.operationId.trim()) throw new ExternalInterfaceError("INVALID_REQUEST", "Capability description and invocation mapping are required.", 400);
+    if (capability.access === "roles" && (!Array.isArray(capability.requiredRoles) || !capability.requiredRoles.length || capability.requiredRoles.some(role => typeof role !== "string" || !role.trim()))) throw new ExternalInterfaceError("INVALID_REQUEST", "Role-restricted capabilities require explicit roles.", 400);
+    if (capability.access && !["public", "authenticated", "roles"].includes(capability.access)) throw new ExternalInterfaceError("INVALID_REQUEST", "Capability access is invalid.", 400);
+    validateRegisteredSchema(capability.inputSchema, "inputSchema");
+    validateRegisteredSchema(capability.outputSchema, "outputSchema");
+    if (capability.inputSchema.type !== "object" || capability.outputSchema.type !== "object") throw new ExternalInterfaceError("INVALID_REQUEST", "MCP tool input and structured output schemas must be objects.", 400);
     if (this.capabilities.has(capability.id)) throw new ExternalInterfaceError("INVALID_REQUEST", "Capability ID is already registered.", 409);
     const snapshot = structuredClone(capability);
     freezeContract(snapshot);

@@ -7,7 +7,7 @@ const inputSchema = { type: "object" as const, properties: { value: { type: "num
 const outputSchema = { type: "object" as const, properties: { doubled: { type: "number" as const } }, required: ["doubled"], additionalProperties: false };
 function setup(principal: ExternalPrincipal | null = { userId: "u1", roles: ["reader"] }) {
   const execute = vi.fn(async (_service: string, _operation: string, input: any) => ({ doubled: input.value * 2 }));
-  const registry = new CapabilityRegistry({ execute }).register({ id: "math.double", description: "Double a number.", inputSchema, outputSchema, invocation: { serviceId: "math", operationId: "double" }, access: "authenticated" });
+  const registry = new CapabilityRegistry({ execute }, [{ id: "math.double", description: "Double a number.", inputSchema, outputSchema, invocation: { serviceId: "math", operationId: "double" }, access: "authenticated" }]);
   const authenticate = vi.fn(async () => principal);
   return { execute, registry, authenticate, http: createExternalHttpHandler({ registry, authenticate }), mcp: createMcpHandler({ registry, authenticate }) };
 }
@@ -75,8 +75,8 @@ it("supports MCP initialized notifications and structured tool errors", async ()
   const s = setup();
   const notification = await s.mcp(new Request("https://app.test/mcp", { method: "POST", body: JSON.stringify({ jsonrpc: "2.0", method: "notifications/initialized" }) }));
   expect(notification!.status).toBe(202);
-  const failedRegistry = new CapabilityRegistry({ execute: async () => { throw new Error("private detail"); } }).register({ id: "fails", description: "Fails.", inputSchema, outputSchema, invocation: { serviceId: "x", operationId: "y" }, access: "public" });
-  const failedMcp = createMcpHandler({ registry: failedRegistry, authenticate: async () => null });
+  const failedRegistry = new CapabilityRegistry({ execute: async () => { throw new Error("private detail"); } }, [{ id: "fails", description: "Fails.", inputSchema, outputSchema, invocation: { serviceId: "x", operationId: "y" }, access: "authenticated" }]);
+  const failedMcp = createMcpHandler({ registry: failedRegistry, authenticate: async () => ({ userId: "u1" }) });
   const result = await failedMcp(new Request("https://app.test/mcp", { method: "POST", body: JSON.stringify({ jsonrpc: "2.0", id: 4, method: "tools/call", params: { name: "fails", arguments: { value: 1 } } }) }));
   expect((await result!.json()).result.structuredContent).toEqual({ error: { code: "INTERNAL_ERROR", message: "Internal server error" } });
 });
@@ -179,4 +179,28 @@ it("retains the registered role and schema for static remote operations", async 
     principal: admin, requestId: "invalid", transport: "workflow",
   })).rejects.toMatchObject({ code: "INVALID_INPUT" });
   expect(execute).not.toHaveBeenCalled();
+});
+
+it("rejects missing or permissively fabricated remote schemas at registration", () => {
+  const registry = new CapabilityRegistry({ execute: vi.fn() });
+  const capability = { id: "incomplete", description: "Incomplete.", invocation: { serviceId: "x", operationId: "y" }, inputSchema: undefined, outputSchema } as any;
+  expect(() => registry.register(capability)).toThrow(/inputSchema/);
+  expect(() => registry.register({ ...capability, inputSchema: { type: "object" }, outputSchema })).not.toThrow();
+  expect(() => registry.register({ ...capability, id: "undefined.type", inputSchema: { properties: {} } })).toThrow(/type/);
+  expect(() => registry.register({ ...capability, id: "unknown.keyword", inputSchema: { type: "object", anyOf: [] } })).toThrow(/unsupported/);
+  expect(() => registry.register({ ...capability, id: "invalid.roles", inputSchema, access: "roles", requiredRoles: [] })).toThrow(/roles/);
+});
+
+it("does not expose ordinary registrations through either remote protocol", async () => {
+  const s = setup();
+  s.registry.register({ id: "local.workflow", description: "Local-only operation.", inputSchema, outputSchema, invocation: { serviceId: "local", operationId: "run" }, access: "public" });
+  const http = await s.http(new Request("https://app.test/api/capabilities"));
+  const mcp = await s.mcp(new Request("https://app.test/mcp", { method: "POST", body: JSON.stringify({ jsonrpc: "2.0", id: 21, method: "tools/list" }) }));
+  expect((await http!.json()).capabilities.map((cap: { id: string }) => cap.id)).toEqual(["math.double"]);
+  expect((await mcp!.json()).result.tools.map((tool: { name: string }) => tool.name)).toEqual(["math.double"]);
+  const deniedHttp = await s.http(new Request("https://app.test/api/capabilities/local.workflow/invoke", { method: "POST", body: JSON.stringify({ value: 1 }) }));
+  expect(deniedHttp!.status).toBe(404);
+  const deniedMcp = await s.mcp(new Request("https://app.test/mcp", { method: "POST", body: JSON.stringify({ jsonrpc: "2.0", id: 22, method: "tools/call", params: { name: "local.workflow", arguments: { value: 1 } } }) }));
+  expect((await deniedMcp!.json()).result.isError).toBe(true);
+  expect(s.execute).not.toHaveBeenCalled();
 });
