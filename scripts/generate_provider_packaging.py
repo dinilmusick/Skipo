@@ -7,7 +7,8 @@ from pathlib import Path
 from typing import Any
 
 
-SCAFFOLD_APP_SOURCE = """import { externalInterfaces } from "./backend/__SKIPO_BACKEND_ENTRY__.js";
+SCAFFOLD_APP_SOURCE = """import { backendFacade } from "./backend/__SKIPO_BACKEND_ENTRY__.js";
+import { createAppExternalInterfaces } from "./backend/externalInterfaces.js";
 import { proxyLuthAuthRequest } from "./backend/auth/luthSession.js";
 
 /**
@@ -61,9 +62,10 @@ export async function fetch(
   if (request.method === "OPTIONS") return new Response(null, { status: 204, headers: cors });
   const authProxy = await proxyLuthAuthRequest(request);
   if (authProxy) return authProxy;
-  const mcp = await externalInterfaces.mcp(request);
+  const interfaces = createAppExternalInterfaces(backendFacade, [], env);
+  const mcp = await interfaces.mcp(request);
   if (mcp) return mcp;
-  const http = await externalInterfaces.http(request);
+  const http = await interfaces.http(request);
   if (http) return http;
   if (url.pathname === "/health" || url.pathname === "/api/health") {
     return Response.json({ status: "ok", runtime: "fetch" }, { headers: cors });
