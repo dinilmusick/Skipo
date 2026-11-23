@@ -6,7 +6,7 @@ import { CapabilityRegistry, validateCapabilityValue } from './external/registry
 import { createBackendCapabilityExecutor } from './external/backendExecutor.js';
 import { createExternalHttpHandler } from './external/httpAdapter.js';
 import { createMcpHandler } from './external/mcpAdapter.js';
-import { getLuthSession } from './auth/luthSession.js';
+import { getExternalLuthPrincipal } from './auth/luthSession.js';
 
 export function createAppExternalInterfaces(
   backend: BackendFacade = backendFacade,
@@ -65,16 +65,9 @@ export function createAppExternalInterfaces(
     if (!entry.remote) registry.register(entry.registration);
   }
   const typedInputs = new Set(completeDescriptors.map(entry => entry.registration.id));
-  const authenticate = async (request: Request) => {
-    const session = await getLuthSession(request, env);
-    if (!session?.user?.id || !session.session?.id) return null;
-    return {
-      userId: String(session.user.id),
-      sessionId: String(session.session?.id ?? ''),
-      // Luth authenticates identity, not an editor/admin capability grant.
-      roles: [],
-    };
-  };
+  // External identity is verified at Kloks/Luth on each request. A bearer
+  // authenticates a user but never confers a session, workspace or role grant.
+  const authenticate = (request: Request) => getExternalLuthPrincipal(request, env);
   async function executionBindings(request: Request) {
     const principal = await authenticate(request);
     if (!principal) throw new ExternalInterfaceError('UNAUTHENTICATED', 'Authentication is required.', 401);
