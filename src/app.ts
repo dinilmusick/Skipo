@@ -1,5 +1,6 @@
-import { externalInterfaces } from "./backend/UniversalBackend.js";
-import { proxyLuthAuthRequest } from "./backend/auth/luthSession.js";
+import { backendFacade } from "./backend/UniversalBackend.js";
+import { createAppExternalInterfaces } from "./backend/externalInterfaces.js";
+import { handleRootApplicationOAuth, proxyLuthAuthRequest } from "./backend/auth/luthSession.js";
 
 /**
  * Canonical Web-standard application entrypoint.
@@ -50,11 +51,16 @@ export async function fetch(
 ): Promise<Response> {
   const url = new URL(request.url);
   if (request.method === "OPTIONS") return new Response(null, { status: 204, headers: cors });
-  const authProxy = await proxyLuthAuthRequest(request);
-  if (authProxy) return authProxy;
-  const mcp = await externalInterfaces.mcp(request);
+  const oauth = await handleRootApplicationOAuth(request,env);
+  if (oauth) return oauth;
+  const legacy = await proxyLuthAuthRequest(request);
+  if (legacy) return legacy;
+  // Request-scoped, deployment-owned APP_URL is mandatory for protected
+  // capabilities. Never instantiate a global verifier without its environment.
+  const interfaces = createAppExternalInterfaces(backendFacade, [], env);
+  const mcp = await interfaces.mcp(request);
   if (mcp) return mcp;
-  const http = await externalInterfaces.http(request);
+  const http = await interfaces.http(request);
   if (http) return http;
   if (url.pathname === "/health" || url.pathname === "/api/health") {
     return Response.json({ status: "ok", runtime: "fetch" }, { headers: cors });

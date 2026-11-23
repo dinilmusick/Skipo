@@ -35,7 +35,8 @@ function setup(create: (service: ServiceFacade) => ReturnType<typeof createAppEx
 afterEach(() => vi.unstubAllGlobals());
 
 describe.each([
-  ['framework', (service: ServiceFacade) => createAppExternalInterfaces(new BackendFacade().registerService(service))],
+  ['framework', (service: ServiceFacade) => createAppExternalInterfaces(
+    new BackendFacade().registerService(service), [], { APP_URL:'https://app.test' })],
   ['Vite scaffold', (service: ServiceFacade) => createViteInterfaces(
     new ViteFacade().registerService(service), [], { APP_URL:'https://app.test' })],
 ] as const)('%s execution bindings', (_name, create) => {

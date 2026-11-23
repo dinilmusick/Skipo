@@ -11,6 +11,7 @@ import { getLuthSession } from './auth/luthSession.js';
 export function createAppExternalInterfaces(
   backend: BackendFacade = backendFacade,
   remoteStaticFacadeIds: readonly string[] = [],
+  env: Record<string, unknown> = {},
 ) {
   // The application chooses these IDs during server composition. Saved workflows
   // and request metadata must never populate this allowlist.
@@ -50,8 +51,8 @@ export function createAppExternalInterfaces(
   }
   const typedInputs = new Set(descriptors.filter(entry => entry.hasInputSchema).map(entry => entry.registration.id));
   const authenticate = async (request: Request) => {
-    const session = await getLuthSession(request);
-    if (!session?.user?.id) return null;
+    const session = await getLuthSession(request, env);
+    if (!session?.user?.id || !session.session?.id) return null;
     return {
       userId: String(session.user.id),
       sessionId: String(session.session?.id ?? ''),

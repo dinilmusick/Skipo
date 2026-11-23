@@ -39,7 +39,7 @@ export async function handleSkipoApplicationOAuth(
 }
 
 function hasAppSession(request: Request) {
-  return /(?:^|;\\s*)(?:__Host-)?ultrst_oidc_session=/.test(request.headers.get('cookie') || '');
+  return /(?:^|;\s*)(?:__Host-)?ultrst_oidc_session=/.test(request.headers.get('cookie') || '');
 }
 
 /** A generic Luth UserInfo token is not an audience/workspace operation grant.
