@@ -1,5 +1,6 @@
 export type JsonSchema = {
   type?: "object" | "array" | "string" | "number" | "integer" | "boolean" | "null";
+  description?: string;
   properties?: Record<string, JsonSchema>; required?: string[]; additionalProperties?: boolean;
   items?: JsonSchema; enum?: unknown[]; minimum?: number; maximum?: number; minLength?: number; maxLength?: number;
 };

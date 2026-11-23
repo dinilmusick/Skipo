@@ -21,7 +21,7 @@ function setup(create: (service: ServiceFacade) => ReturnType<typeof createAppEx
   });
   const service = new ServiceFacade({
     id: 'math.test', name: 'Math',
-    functionalities: { double: { inputSchema, outputSchema, execute } },
+    functionalities: { double: { description: 'Double a number.', inputSchema, outputSchema, execute } },
   });
   const authenticate = vi.fn(async () => Response.json({
     authenticated: true,
@@ -102,7 +102,7 @@ describe.each([
 it('invalidates remote provenance if a registered facade is replaced', async () => {
   const operation = (doubled: number) => new ServiceFacade({
     id: 'math.test', name: 'Math',
-    functionalities: { double: { inputSchema, outputSchema, execute: async () => ({ doubled }) } },
+    functionalities: { double: { description: 'Double a number.', inputSchema, outputSchema, execute: async () => ({ doubled }) } },
   });
   const backend = new BackendFacade().registerService(operation(2));
   const app = createAppExternalInterfaces(backend, ['math.test/functionalities/double']);

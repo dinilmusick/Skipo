@@ -7,7 +7,7 @@ const inputSchema = { type: "object" as const, properties: { value: { type: "num
 const outputSchema = { type: "object" as const, properties: { doubled: { type: "number" as const } }, required: ["doubled"], additionalProperties: false };
 function setup(principal: ExternalPrincipal | null = { userId: "u1", roles: ["reader"] }) {
   const execute = vi.fn(async (_service: string, _operation: string, input: any) => ({ doubled: input.value * 2 }));
-  const registry = new CapabilityRegistry({ execute }).register({ id: "math.double", description: "Double a number.", inputSchema, outputSchema, invocation: { serviceId: "math", operationId: "double" }, access: "authenticated" });
+  const registry = new CapabilityRegistry({ execute }, [{ id: "math.double", description: "Double a number.", inputSchema, outputSchema, invocation: { serviceId: "math", operationId: "double" }, access: "authenticated" }]);
   const authenticate = vi.fn(async () => principal);
   return { execute, registry, authenticate, http: createExternalHttpHandler({ registry, authenticate }), mcp: createMcpHandler({ registry, authenticate }) };
 }
@@ -44,8 +44,8 @@ describe("Skipo external interfaces", () => {
     await expect(broken.invoke("bad.output", { value: 1 }, { principal: null, transport: "http", requestId: "test" })).rejects.toMatchObject({ code: "INVALID_OUTPUT", expose: false });
   });
   it("normalizes errors and hides internal exception messages", async () => {
-    const registry = new CapabilityRegistry({ execute: async () => { throw new Error("secret database detail"); } }).register({ id: "throws", description: "Throws.", inputSchema, outputSchema, invocation: { serviceId: "x", operationId: "y" }, access: "public" });
-    const http = createExternalHttpHandler({ registry, authenticate: async () => null });
+    const registry = new CapabilityRegistry({ execute: async () => { throw new Error("secret database detail"); } }, [{ id: "throws", description: "Throws.", inputSchema, outputSchema, invocation: { serviceId: "x", operationId: "y" }, access: "authenticated" }]);
+    const http = createExternalHttpHandler({ registry, authenticate: async () => ({ userId: "u1" }) });
     const result = await http(new Request("https://app.test/api/capabilities/throws/invoke", { method: "POST", body: JSON.stringify({ value: 1 }) }));
     expect(await result!.json()).toEqual({ error: { code: "INTERNAL_ERROR", message: "Internal server error" } });
     const mcp = createMcpHandler({ registry, authenticate: async () => null });
@@ -75,8 +75,8 @@ it("supports MCP initialized notifications and structured tool errors", async ()
   const s = setup();
   const notification = await s.mcp(new Request("https://app.test/mcp", { method: "POST", body: JSON.stringify({ jsonrpc: "2.0", method: "notifications/initialized" }) }));
   expect(notification!.status).toBe(202);
-  const failedRegistry = new CapabilityRegistry({ execute: async () => { throw new Error("private detail"); } }).register({ id: "fails", description: "Fails.", inputSchema, outputSchema, invocation: { serviceId: "x", operationId: "y" }, access: "public" });
-  const failedMcp = createMcpHandler({ registry: failedRegistry, authenticate: async () => null });
+  const failedRegistry = new CapabilityRegistry({ execute: async () => { throw new Error("private detail"); } }, [{ id: "fails", description: "Fails.", inputSchema, outputSchema, invocation: { serviceId: "x", operationId: "y" }, access: "authenticated" }]);
+  const failedMcp = createMcpHandler({ registry: failedRegistry, authenticate: async () => ({ userId: "u1" }) });
   const result = await failedMcp(new Request("https://app.test/mcp", { method: "POST", body: JSON.stringify({ jsonrpc: "2.0", id: 4, method: "tools/call", params: { name: "fails", arguments: { value: 1 } } }) }));
   expect((await result!.json()).result.structuredContent).toEqual({ error: { code: "INTERNAL_ERROR", message: "Internal server error" } });
 });
@@ -179,4 +179,97 @@ it("retains the registered role and schema for static remote operations", async 
     principal: admin, requestId: "invalid", transport: "workflow",
   })).rejects.toMatchObject({ code: "INVALID_INPUT" });
   expect(execute).not.toHaveBeenCalled();
+});
+
+it("rejects missing or permissively fabricated remote schemas at registration", () => {
+  const registry = new CapabilityRegistry({ execute: vi.fn() });
+  const capability = { id: "incomplete", description: "Incomplete.", invocation: { serviceId: "x", operationId: "y" }, inputSchema: undefined, outputSchema } as any;
+  expect(() => registry.register(capability)).toThrow(/inputSchema/);
+  expect(() => registry.register({ ...capability, inputSchema: { type: "object" }, outputSchema })).not.toThrow();
+  expect(() => registry.register({ ...capability, id: "undefined.type", inputSchema: { properties: {} } })).toThrow(/type/);
+  expect(() => registry.register({ ...capability, id: "unknown.keyword", inputSchema: { type: "object", anyOf: [] } })).toThrow(/unsupported/);
+  expect(() => registry.register({ ...capability, id: "invalid.roles", inputSchema, access: "roles", requiredRoles: [] })).toThrow(/roles/);
+});
+
+it("does not expose ordinary registrations through either remote protocol", async () => {
+  const s = setup();
+  s.registry.register({ id: "local.workflow", description: "Local-only operation.", inputSchema, outputSchema, invocation: { serviceId: "local", operationId: "run" }, access: "public" });
+  const http = await s.http(new Request("https://app.test/api/capabilities"));
+  const mcp = await s.mcp(new Request("https://app.test/mcp", { method: "POST", body: JSON.stringify({ jsonrpc: "2.0", id: 21, method: "tools/list" }) }));
+  expect((await http!.json()).capabilities.map((cap: { id: string }) => cap.id)).toEqual(["math.double"]);
+  expect((await mcp!.json()).result.tools.map((tool: { name: string }) => tool.name)).toEqual(["math.double"]);
+  const deniedHttp = await s.http(new Request("https://app.test/api/capabilities/local.workflow/invoke", { method: "POST", body: JSON.stringify({ value: 1 }) }));
+  expect(deniedHttp!.status).toBe(404);
+  const deniedMcp = await s.mcp(new Request("https://app.test/mcp", { method: "POST", body: JSON.stringify({ jsonrpc: "2.0", id: 22, method: "tools/call", params: { name: "local.workflow", arguments: { value: 1 } } }) }));
+  expect((await deniedMcp!.json()).result.isError).toBe(true);
+  expect(s.execute).not.toHaveBeenCalled();
+});
+
+function modernRequest(method: string, id: number, params: Record<string, unknown> = {}, extra: Record<string, string> = {}) {
+  const body = {
+    jsonrpc: "2.0", id, method,
+    params: {
+      ...params,
+      _meta: {
+        "io.modelcontextprotocol/protocolVersion": "2026-07-28",
+        "io.modelcontextprotocol/clientCapabilities": {},
+        "io.modelcontextprotocol/clientInfo": { name: "test-client", version: "1.0" },
+      },
+    },
+  };
+  const headers: Record<string, string> = {
+    "Content-Type": "application/json", Accept: "application/json, text/event-stream",
+    "MCP-Protocol-Version": "2026-07-28", "Mcp-Method": method, ...extra,
+  };
+  if (method === "tools/call" && typeof params.name === "string" && !("Mcp-Name" in extra)) {
+    headers["Mcp-Name"] = params.name;
+  }
+  return new Request("https://app.test/mcp", { method: "POST", headers, body: JSON.stringify(body) });
+}
+
+it("advertises stateless 2026 MCP discovery with per-request server identity", async () => {
+  const s = setup();
+  const discover = await s.mcp(modernRequest("server/discover", 30));
+  expect(discover!.status).toBe(200);
+  const payload = (await discover!.json()).result;
+  expect(payload).toMatchObject({
+    resultType: "complete", supportedVersions: ["2026-07-28"], cacheScope: "private", ttlMs: 0,
+    capabilities: { tools: { listChanged: false } },
+    _meta: { "io.modelcontextprotocol/serverInfo": { name: "skipo-application" } },
+  });
+  const listed = await s.mcp(modernRequest("tools/list", 31));
+  expect((await listed!.json()).result.tools.map((tool: { name: string }) => tool.name)).toEqual(["math.double"]);
+  const called = await s.mcp(modernRequest("tools/call", 32, { name: "math.double", arguments: { value: 5 } }));
+  expect((await called!.json()).result).toMatchObject({ resultType: "complete", structuredContent: { doubled: 10 } });
+});
+
+it("rejects modern MCP header confusion before executing a tool", async () => {
+  const s = setup();
+  const badMethod = await s.mcp(modernRequest("tools/list", 33, {}, { "Mcp-Method": "tools/call" }));
+  expect(badMethod!.status).toBe(400);
+  expect((await badMethod!.json()).error.code).toBe(-32020);
+  const badName = await s.mcp(modernRequest("tools/call", 34, { name: "math.double", arguments: { value: 5 } }, { "Mcp-Name": "other.tool" }));
+  expect(badName!.status).toBe(400);
+  expect((await badName!.json()).error.code).toBe(-32020);
+  const modernPing = await s.mcp(modernRequest("ping", 35));
+  expect(modernPing!.status).toBe(404);
+  const crossOrigin = await s.mcp(modernRequest("tools/list", 36, {}, { Origin: "https://attacker.test" }));
+  expect(crossOrigin!.status).toBe(403);
+  expect(s.execute).not.toHaveBeenCalled();
+});
+
+it("negotiates explicit legacy versions and rejects unknown versions without fallback", async () => {
+  const s = setup();
+  const initialize = await s.mcp(new Request("https://app.test/mcp", {
+    method: "POST", body: JSON.stringify({ jsonrpc: "2.0", id: 40, method: "initialize", params: { protocolVersion: "2025-11-25" } }),
+  }));
+  expect((await initialize!.json()).result.protocolVersion).toBe("2025-11-25");
+  const unsupported = await s.mcp(new Request("https://app.test/mcp", {
+    method: "POST", headers: { "MCP-Protocol-Version": "2029-01-01" },
+    body: JSON.stringify({ jsonrpc: "2.0", id: 41, method: "tools/list" }),
+  }));
+  expect(unsupported!.status).toBe(400);
+  expect((await unsupported!.json()).error).toMatchObject({
+    code: -32022, data: { requested: "2029-01-01" },
+  });
 });

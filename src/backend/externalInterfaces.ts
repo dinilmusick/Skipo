@@ -17,22 +17,32 @@ export function createAppExternalInterfaces(
   // and request metadata must never populate this allowlist.
   const remoteIds = new Set(remoteStaticFacadeIds);
   const descriptors = backend.listCapabilities().map(capability => ({
-    remote: capability.category === 'functionalities' && remoteIds.has(capability.id),
+    sourceId: capability.id,
+    remote: remoteIds.has(capability.id),
     hasInputSchema: capability.inputSchema !== undefined,
+    hasOutputSchema: capability.outputSchema !== undefined,
     registration: {
       // Escape the facade ID into a stable tool name shared across transports.
       id: capability.id.replace(/[^a-zA-Z0-9.-]/gu, character => '_' + character.codePointAt(0)!.toString(16) + '_'),
       name: capability.name,
       serviceName: capability.serviceName,
-      description: capability.description || capability.name,
-      inputSchema: capability.inputSchema ?? { type: 'object', additionalProperties: true },
-      outputSchema: capability.outputSchema ?? { type: 'object', additionalProperties: true },
+      description: capability.description,
+      inputSchema: capability.inputSchema as unknown as ApplicationCapability['inputSchema'],
+      outputSchema: capability.outputSchema as unknown as ApplicationCapability['outputSchema'],
       invocation: { serviceId: capability.serviceId, operationId: capability.invocation.operation },
       access: 'authenticated',
       discoverable: true,
     } satisfies ApplicationCapability,
   }));
-  const staticFacade = descriptors.filter(entry => entry.remote);
+  for (const entry of descriptors) {
+    if (entry.remote && (!entry.hasInputSchema || !entry.hasOutputSchema || !entry.registration.description.trim())) {
+      throw new ExternalInterfaceError('INVALID_REQUEST', 'Remote backend capability ' + entry.registration.id + ' requires an explicit description, inputSchema and outputSchema.', 400);
+    }
+  }
+  // Unspecified or incomplete contracts are never converted into permissive tools.
+  const completeDescriptors = descriptors.filter(entry => entry.hasInputSchema && entry.hasOutputSchema && entry.registration.description.trim());
+  const staticFacade = completeDescriptors.filter(entry => entry.remote);
+  const staticDescriptorsById = new Map(staticFacade.map(entry => [entry.registration.id, entry]));
   const staticServices = new Map(staticFacade.map(({ registration }) => [
     registration.id, backend.getService(registration.invocation.serviceId),
   ]));
@@ -41,15 +51,20 @@ export function createAppExternalInterfaces(
     staticFacade.map(entry => entry.registration),
     capability => {
       const { serviceId, operationId } = capability.invocation;
-      if (backend.getService(serviceId) !== staticServices.get(capability.id)) return false;
+      try {
+        if (backend.getService(serviceId) !== staticServices.get(capability.id)) return false;
+      } catch { return false; }
+      const original = staticDescriptorsById.get(capability.id);
       const matches = backend.listCapabilities().filter(item => item.serviceId === serviceId && item.invocation.operation === operationId);
-      return matches.length === 1 && matches[0].category === 'functionalities';
+      return !!original && matches.length === 1 && matches[0].id === original.sourceId && matches[0].description === capability.description &&
+        JSON.stringify(matches[0].inputSchema) === JSON.stringify(capability.inputSchema) &&
+        JSON.stringify(matches[0].outputSchema) === JSON.stringify(capability.outputSchema);
     },
   );
-  for (const entry of descriptors) {
+  for (const entry of completeDescriptors) {
     if (!entry.remote) registry.register(entry.registration);
   }
-  const typedInputs = new Set(descriptors.filter(entry => entry.hasInputSchema).map(entry => entry.registration.id));
+  const typedInputs = new Set(completeDescriptors.map(entry => entry.registration.id));
   const authenticate = async (request: Request) => {
     const session = await getLuthSession(request, env);
     if (!session?.user?.id || !session.session?.id) return null;
