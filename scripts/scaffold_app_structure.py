@@ -404,7 +404,7 @@ export default MainPage;
     app_tsx = target_root / "src" / "frontend" / "App.tsx"
     if not app_tsx.exists():
         app_tsx.write_text(
-            """import { useEffect, useState } from 'react';
+            """import { useState } from 'react';
 import { SkipoThemeProvider, type WorkspaceRecord } from '@ultrst-armada/floks/ui';
 import { LuthOidcGate, type ApplicationOidcAuth } from '@ultrst-armada/floks/auth';
 import { WorkspaceGate } from './components/gates/WorkspaceGate.js';
@@ -413,27 +413,27 @@ import { luthFetch } from './pages/auth/luthFetch.js';
 import MainPage from './pages/main/page.js';
 
 function AuthenticatedUser({ auth }: { auth: ApplicationOidcAuth }) {
-  const [activeWorkspace, setActiveWorkspace] = useState<WorkspaceRecord | null>(null);
-  useEffect(() => {
-    let current = true;
-    // The shared gate queries the canonical Luth-scoped Kloks workspace
-    // directory and authorized storage connections on each principal switch.
-    setActiveWorkspace(null);
-  }, [auth.user?.id]);
+  const [selection, setSelection] = useState<{ principalId: string; workspace: WorkspaceRecord } | null>(null);
+  const principalId = auth.user?.id;
+  // A stale workspace from a previous Luth principal must never be reused.
+  const activeWorkspace = principalId === selection?.principalId ? selection?.workspace : null;
   if (!activeWorkspace) return <WorkspaceGate
-    userId={auth.user?.id} currentUser={auth.user}
-    onSelectWorkspace={setActiveWorkspace}
+    userId={principalId} currentUser={auth.user}
+    onSelectWorkspace={workspace => {
+      if (!principalId) throw new Error('Authenticated workspace principal missing.');
+      setSelection({ principalId, workspace });
+    }}
     onCreateWorkspace={async input => {
-      const response = await luthFetch('/api/workspaces', {
+      if (!principalId) throw new Error('Authenticated workspace principal missing.');
+      const response = await luthFetch('/api/auth/workspaces', {
         method: 'POST', headers: { 'content-type': 'application/json' }, body: JSON.stringify(input),
       });
       if (!response.ok) throw Error('WORKSPACE_CREATE_REJECTED');
       const result = await response.json();
       if (!result.workspace?.id) throw Error('WORKSPACE_CREATION_UNVERIFIED');
-      setWorkspaces(previous => [...previous, result.workspace]);
-      setActiveWorkspace(result.workspace);
+      setSelection({ principalId, workspace: result.workspace });
     }}
-    onLogout={() => { setActiveWorkspace(null); void auth.signOut(); }}
+    onLogout={() => { setSelection(null); void auth.signOut(); }}
     appName="__SKIPO_APP_NAME__" />;
   return <FrnlSemanticInputProvider value={{ workspace: activeWorkspace.id }}>
     <MainPage><div data-skipo-active-workspace={activeWorkspace.id} /></MainPage>

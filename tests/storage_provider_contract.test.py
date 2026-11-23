@@ -82,3 +82,18 @@ def test_local_first_provider_is_composed_from_kloks_and_luth():
     assert "manifest" in client and "pending.json" in client
     assert "readWorkspaceStorageFile" in client and "writeWorkspaceStorageFile" in client
     assert "GOOGLE_DRIVE_CLIENT_SECRET" not in client + provider
+
+
+def test_minimal_generator_preserves_luth_principal_scope(tmp_path):
+    target = tmp_path / "PrincipalScopedApp"
+    result = subprocess.run(
+        [sys.executable, str(ROOT / "scripts/scaffold_app_structure.py"),
+         str(target), "--name", "PrincipalScopedApp"],
+        cwd=ROOT, capture_output=True, text=True,
+    )
+    assert result.returncode == 0, result.stdout + result.stderr
+    app = (target / "src/frontend/App.tsx").read_text()
+    assert "principalId === selection?.principalId" in app
+    assert "luthFetch('/api/auth/workspaces'" in app
+    assert "setWorkspaces" not in app
+    assert "useEffect" not in app
