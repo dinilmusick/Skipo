@@ -1,4 +1,5 @@
 import { DEFAULT_LUTH_URL } from '@dinilmusick/gutts/auth';
+import { verifyLuthMcpAccessToken } from '@ultrst-armada/kloks/backend/auth';
 import type { AikoCapability } from '@ultrst-armada/kloks/aiko';
 import type { FodEndpointDescriptor } from '@ultrst-armada/kloks/fod';
 import { backendFacade, type BackendFacade } from './BackendFacade.js';
@@ -67,6 +68,13 @@ export function createAppExternalInterfaces(
   }
   const typedInputs = new Set(completeDescriptors.map(entry => entry.registration.id));
   const authenticate = async (request: Request) => {
+    // A bearer is an external MCP grant, never an interchangeable app cookie.
+    // Kloks performs issuer validation and resource-audience binding through Luth.
+    const bearer = request.headers.get('authorization');
+    if (bearer) {
+      const verified = await verifyLuthMcpAccessToken(bearer, new URL(request.url).origin);
+      return verified ? { userId: verified.id, roles: [] } : null;
+    }
     const session = await getLuthSession(request, env);
     if (!session?.user?.id || !session.session?.id) return null;
     return {
