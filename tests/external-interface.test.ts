@@ -113,7 +113,10 @@ it("applies the same authenticated capability boundary to HTTP and MCP", async (
     body: JSON.stringify({ jsonrpc: "2.0", id: 1, method: "tools/list" }),
   }));
   expect((await httpList!.json()).capabilities).toEqual([]);
-  expect((await mcpList!.json()).result.tools).toEqual([]);
+  expect(mcpList!.status).toBe(401);
+  expect(mcpList!.headers.get("www-authenticate")).toContain(
+    'resource_metadata="https://app.test/.well-known/oauth-protected-resource/mcp"',
+  );
 
   const httpCall = await s.http(new Request("https://app.test/api/capabilities/math.double/invoke", {
     method: "POST",
@@ -126,7 +129,8 @@ it("applies the same authenticated capability boundary to HTTP and MCP", async (
     body: JSON.stringify({ jsonrpc: "2.0", id: 2, method: "tools/call", params: { name: "math.double", arguments: { value: 2 } } }),
   }));
   expect(httpCall!.status).toBe(401);
-  expect((await mcpCall!.json()).result.isError).toBe(true);
+  expect(mcpCall!.status).toBe(401);
+  expect((await mcpCall!.json()).error.code).toBe(-32001);
   expect(s.execute).not.toHaveBeenCalled();
 });
 

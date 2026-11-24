@@ -16,7 +16,8 @@ def test_vite_scaffold_mounts_both_external_protocols():
     assert "startGoogleDriveAuthorization" in routes
     assert not (base / "src/backend/storage/googleDriveWorkspaceStorage.ts").exists()
     adapter = (base / "src/backend/adapters/httpsAdapter.ts").read_text(encoding="utf-8")
-    assert "getLuthSession" in factory
+    assert "getExternalLuthPrincipal" in factory
+    assert "getLuthSession" not in factory
     assert "CapabilityRegistry" in factory
     assert "createAppExternalInterfaces" in backend
     auth = (base / "src/backend/auth/luthSession.ts").read_text(encoding="utf-8")

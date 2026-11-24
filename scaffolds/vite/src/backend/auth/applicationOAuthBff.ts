@@ -1,5 +1,4 @@
-import { createCanonicalApplicationOAuthBff } from '@ultrst-armada/kloks/backend/auth';
-import { DEFAULT_LUTH_URL } from '@ultrst-armada/kloks/auth';
+import { createCanonicalApplicationOAuthBff, verifyLuthOAuthAccessToken } from '@ultrst-armada/kloks/backend/auth';
 import { appId } from '../ecosystem/appIdentity_Pure.js';
 
 export const SKIPO_OAUTH_APP_ID = appId;
@@ -73,37 +72,10 @@ export async function getSkipoApplicationPrincipal(
     return (await getSkipoApplicationSession(request, env))?.user ?? null;
   }
 
-  const bearer = /^Bearer\s+([A-Za-z0-9._~-]+)$/i.exec(
-    request.headers.get('authorization') || '',
-  );
-  if (!bearer) return null;
-  try {
-    const response = await upstream(
-      DEFAULT_LUTH_URL.replace(/\/$/, '') + '/api/auth/oauth2/userinfo', {
-        method: 'GET', credentials: 'omit', redirect: 'manual', cache: 'no-store',
-        headers: { authorization: 'Bearer ' + bearer[1], accept: 'application/json' },
-      },
-    );
-    if (!response.ok) return null;
-    const body = await response.json() as Record<string, unknown>;
-    const nested = (typeof body.user === 'object' && body.user !== null) ? body.user as Record<string, unknown> : {};
-    const resolvedId = typeof body.sub === 'string' && body.sub.length > 0
-      ? body.sub
-      : typeof body.id === 'string' && body.id.length > 0
-        ? body.id
-        : typeof nested.id === 'string' && nested.id.length > 0
-          ? nested.id
-          : null;
-    const email = typeof body.email === 'string' && body.email.length > 0
-      ? body.email
-      : typeof nested.email === 'string' && nested.email.length > 0
-        ? nested.email
-        : null;
-    // UserInfo never conveys privileged application roles.
-    return resolvedId && email
-      ? { id: resolvedId, email,
-          name: typeof body.name === 'string' ? body.name :
-            typeof nested.name === 'string' ? nested.name : undefined }
-      : null;
-  } catch { return null; }
+  const bearer = request.headers.get('authorization')?.trim() || '';
+  if (!/^Bearer\s+[A-Za-z0-9._~-]{16,2048}$/i.test(bearer)) return null;
+  // Kloks is the sole resource-server token verifier; never accept
+  // UserInfo fallback identifiers, app-local role claims or a redirect.
+  return verifyLuthOAuthAccessToken(bearer, upstream);
+
 }
