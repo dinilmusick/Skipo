@@ -23,7 +23,8 @@ async function fetchStaticAsset(
 ): Promise<Response | null> {
   if (!assets || (request.method !== "GET" && request.method !== "HEAD")) return null;
   const pathname = new URL(request.url).pathname;
-  if (pathname.startsWith("/api/") || pathname === "/mcp") return null;
+  if (pathname.startsWith("/api/") || pathname === "/mcp" ||
+      pathname.startsWith("/.well-known/oauth-protected-resource")) return null;
 
   const candidates: string[] = [];
   if (pathname === "/") {
