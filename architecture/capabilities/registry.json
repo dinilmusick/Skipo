@@ -499,7 +499,7 @@
   "applicationState": {
     "framework": {
       "name": "skipo",
-      "version": "1.3.5",
+      "version": "1.3.6",
       "owner": "skipo",
       "lifecycle": "canonical"
     },
