@@ -1,4 +1,4 @@
-import { DEFAULT_LUTH_URL } from "@dinilmusick/gutts/auth";
+import { DEFAULT_LUTH_URL } from "@ultrst-armada/kloks/auth";
 import { CapabilityRegistry } from "./registry.js";
 import { ExternalCapabilityContext, ExternalInterfaceError, ExternalPrincipal } from "./contract.js";
 
