@@ -111,3 +111,23 @@ def test_owner_scoped_google_folder_selection_is_exposed_to_floks():
     assert "CANONICAL_GOOGLE_DRIVE_BROKER_UNAVAILABLE" in routes
     # Folder selection is not a new OAuth, Google credential or runtime env.
     assert "GOOGLE_DRIVE_CLIENT_SECRET" not in routes
+
+
+def test_shared_google_drive_backend_pin_and_frozen_consumer_integrity():
+    """Published Kloks workspace broker and Luth-owner profile fix are deployed as one version."""
+    import json
+
+    root = json.loads((ROOT / "package.json").read_text())
+    vite = json.loads((VITE / "package.json").read_text())
+    registry = json.loads((ROOT / "architecture/capabilities/registry.json").read_text())
+    published = root["dependencies"]["@ultrst-armada/kloks"]
+    assert published == "3.0.15"
+    assert vite["dependencies"]["@ultrst-armada/kloks"] == published
+    assert registry["applicationState"]["dependencies"]["@ultrst-armada/kloks"] == published
+    integrity = "sha512-J7NMWwILZuZvHkKZ45W8P3S66903lh5Tpdq7s548YSPBifovGLR6+Gha5HQE2rqlq8+ouRLQg0q95iD0M3BhHg=="
+    for lock in (ROOT / "pnpm-lock.yaml", VITE / "pnpm-lock.yaml"):
+        source = lock.read_text()
+        assert "'@ultrst-armada/kloks@3.0.15':" in source
+        assert integrity in source
+        assert "@ultrst-armada/kloks@3.0.14" not in source
+
