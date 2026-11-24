@@ -115,7 +115,7 @@ it("applies the same authenticated capability boundary to HTTP and MCP", async (
   expect((await httpList!.json()).capabilities).toEqual([]);
   expect(mcpList!.status).toBe(401);
   expect(mcpList!.headers.get("www-authenticate")).toContain(
-    'resource_metadata="https://app.test/.well-known/oauth-protected-resource/mcp"',
+    'resource_metadata="https://app.test/.well-known/oauth-protected-resource"',
   );
 
   const httpCall = await s.http(new Request("https://app.test/api/capabilities/math.double/invoke", {

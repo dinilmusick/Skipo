@@ -25,9 +25,10 @@ function metadataDocument(request: Request): Response | null {
   if (request.method !== "GET") return new Response(null, {
     status: 405, headers: { allow: "GET", "cache-control": "no-store" },
   });
-  const path = url.pathname === META_PREFIX ? "/mcp" : url.pathname.slice(META_PREFIX.length);
   return Response.json({
-    resource: url.origin + path,
+    // Resource identifiers are deployment origins, not route aliases; Luth
+    // binds OAuth access-token audiences to these same exact origins.
+    resource: url.origin,
     authorization_servers: [LUTH_ISSUER],
     bearer_methods_supported: ["header"],
   }, { headers: {
@@ -37,7 +38,7 @@ function metadataDocument(request: Request): Response | null {
 }
 function unauthorizedRequest(request: Request, version: string): Response {
   const url = new URL(request.url);
-  const metadata = url.origin + META_PREFIX + url.pathname;
+  const metadata = url.origin + META_PREFIX;
   return new Response(JSON.stringify({
     jsonrpc: "2.0", id: null,
     error: { code: -32001, message: "Authentication required" },

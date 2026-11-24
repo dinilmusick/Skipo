@@ -14,14 +14,16 @@ describe('MCP OAuth protected resource interoperability',()=>{
     const {handler,execute}=setup(false);
     const challenged=await handler(request('tools/list',1,path));
     expect(challenged?.status).toBe(401);
-    expect(challenged?.headers.get('www-authenticate')).toBe('Bearer resource_metadata="https://example.test/.well-known/oauth-protected-resource'+path+'"');
+    expect(challenged?.headers.get('www-authenticate')).toBe('Bearer resource_metadata="https://example.test/.well-known/oauth-protected-resource"');
     expect(challenged?.headers.get('cache-control')).toBe('no-store');
     const metadata=await handler(new Request('https://example.test/.well-known/oauth-protected-resource'+path));
     expect(metadata?.status).toBe(200);
     const body=await metadata!.json();
-    expect(body.resource).toBe('https://example.test'+path);
+    expect(body.resource).toBe('https://example.test');
     expect(body.authorization_servers).toEqual(['https://luth.blueprint-ninjastudios.workers.dev/api/auth']);
     expect(body.bearer_methods_supported).toEqual(['header']);
+    const base=await handler(new Request('https://example.test/.well-known/oauth-protected-resource'));
+    expect((await base!.json()).resource).toBe(body.resource);
     const deniedCall=await handler(request('tools/call',2,path));
     expect(deniedCall?.status).toBe(401);
     expect(execute).not.toHaveBeenCalled();
