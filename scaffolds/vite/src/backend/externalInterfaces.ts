@@ -1,3 +1,4 @@
+import { DEFAULT_LUTH_URL } from '@dinilmusick/gutts/auth';
 import type { AikoCapability } from '@ultrst-armada/kloks/aiko';
 import type { FodEndpointDescriptor } from '@ultrst-armada/kloks/fod';
 import { backendFacade, type BackendFacade } from './BackendFacade.js';
@@ -123,7 +124,10 @@ export function createAppExternalInterfaces(
     registry,
     executionBindings,
     http: createExternalHttpHandler({ registry, authenticate }),
-    mcp: createMcpHandler({ registry, authenticate }),
+    mcp: createMcpHandler({
+      registry, authenticate,
+      authorizationServer: new URL('/api/auth', DEFAULT_LUTH_URL).href,
+    }),
   };
 }
 
