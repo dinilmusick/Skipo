@@ -5,7 +5,7 @@ settings:
   excludeLinksFromLockfile: false
 
 overrides:
-  '@ultrst-armada/floks>@ultrst-armada/frnlts': 0.5.27
+  '@ultrst-armada/floks>@ultrst-armada/frnlts': 0.5.28
 
 importers:
 
@@ -27,8 +27,8 @@ importers:
         specifier: 2.0.18
         version: 2.0.18(@huggingface/transformers@4.3.2(@types/node@22.20.5))(@xyflow/react@12.12.1(react-dom@19.3.1(react@19.3.1))(react@19.3.1))(cactus-needle@0.3.0)(d3-force@3.0.1)(lucide-react@0.546.0(react@19.3.1))(react-dom@19.3.1(react@19.3.1))(react@19.3.1)(use-sync-external-store@1.7.0(react@19.3.1))(zustand@5.1.0(react@19.3.1)(use-sync-external-store@1.7.0(react@19.3.1)))
       '@ultrst-armada/frnlts':
-        specifier: 0.5.27
-        version: 0.5.27(@huggingface/transformers@4.3.2(@types/node@22.20.5))(cactus-needle@0.3.0)(react@19.3.1)(use-sync-external-store@1.7.0(react@19.3.1))
+        specifier: 0.5.28
+        version: 0.5.28(@huggingface/transformers@4.3.2(@types/node@22.20.5))(cactus-needle@0.3.0)(react@19.3.1)(use-sync-external-store@1.7.0(react@19.3.1))
       '@ultrst-armada/kloks':
         specifier: 3.0.14
         version: 3.0.14(@huggingface/transformers@4.3.2(@types/node@22.20.5))(@neondatabase/serverless@1.2.1)(@types/node@22.20.5)(@ultrst-armada/krnl@1.0.31(@huggingface/transformers@4.3.2(@types/node@22.20.5))(@types/node@22.20.5)(cactus-needle@0.3.0)(esbuild@0.28.2)(ws@8.23.0))(cactus-needle@0.3.0)(react@19.3.1)(use-sync-external-store@1.7.0(react@19.3.1))
@@ -1052,8 +1052,8 @@ packages:
       zustand:
         optional: true
 
-  '@ultrst-armada/frnlts@0.5.27':
-    resolution: {integrity: sha512-jFgXazC0JJ4RGK9bxHtNlzMWoB+7wjDFjcsC1IAWPTBgtW/hTH8KFGaGM1ORNemxpX+n4hGhFyia/+IhyLhoew==}
+  '@ultrst-armada/frnlts@0.5.28':
+    resolution: {integrity: sha512-gPaTpliaFMc4UWjt5WYSO1M1rqqN/CpElJMuQGwTb+mWXucdkMxlob5JTd60oErvNLs5pxI1/Eoe70Ex+97s8Q==}
     engines: {node: '>=20.0.0'}
     hasBin: true
     peerDependencies:
@@ -2357,7 +2357,7 @@ snapshots:
   '@ultrst-armada/floks@2.0.18(@huggingface/transformers@4.3.2(@types/node@22.20.5))(@xyflow/react@12.12.1(react-dom@19.3.1(react@19.3.1))(react@19.3.1))(cactus-needle@0.3.0)(d3-force@3.0.1)(lucide-react@0.546.0(react@19.3.1))(react-dom@19.3.1(react@19.3.1))(react@19.3.1)(use-sync-external-store@1.7.0(react@19.3.1))(zustand@5.1.0(react@19.3.1)(use-sync-external-store@1.7.0(react@19.3.1)))':
     dependencies:
       '@dinilmusick/gutts': 2.2.6(@huggingface/transformers@4.3.2(@types/node@22.20.5))(cactus-needle@0.3.0)
-      '@ultrst-armada/frnlts': 0.5.27(@huggingface/transformers@4.3.2(@types/node@22.20.5))(cactus-needle@0.3.0)(react@19.3.1)(use-sync-external-store@1.7.0(react@19.3.1))
+      '@ultrst-armada/frnlts': 0.5.28(@huggingface/transformers@4.3.2(@types/node@22.20.5))(cactus-needle@0.3.0)(react@19.3.1)(use-sync-external-store@1.7.0(react@19.3.1))
       zod: 3.25.76
     optionalDependencies:
       '@xyflow/react': 12.12.1(react-dom@19.3.1(react@19.3.1))(react@19.3.1)
@@ -2373,7 +2373,7 @@ snapshots:
       - immer
       - use-sync-external-store
 
-  '@ultrst-armada/frnlts@0.5.27(@huggingface/transformers@4.3.2(@types/node@22.20.5))(cactus-needle@0.3.0)(react@19.3.1)(use-sync-external-store@1.7.0(react@19.3.1))':
+  '@ultrst-armada/frnlts@0.5.28(@huggingface/transformers@4.3.2(@types/node@22.20.5))(cactus-needle@0.3.0)(react@19.3.1)(use-sync-external-store@1.7.0(react@19.3.1))':
     dependencies:
       '@dinilmusick/gutts': 2.2.6(@huggingface/transformers@4.3.2(@types/node@22.20.5))(cactus-needle@0.3.0)
       react: 19.3.1

@@ -37,7 +37,8 @@ export function UiSessionControls({ request }: { request: typeof fetch }) {
     session.current = startFrnlUiSession({
       api: getFloksFrnlFrontendApi(),
       request,
-      allowAction: (component, action) => component.type === 'tilesMenu' && ['select', 'search'].includes(action),
+      // Read-only by default. Remote UI mutation requires a separate live
+      // Luth/window-scoped consent host supplying approveAction.
       describe: (component) => component.type === 'tilesMenu' ? {
         visibleTiles: component.properties.visibleTiles,
         selectedId: component.properties.selectedId,
