@@ -1,3 +1,4 @@
+import { DEFAULT_LUTH_URL } from "@dinilmusick/gutts/auth";
 import { CapabilityRegistry } from "./registry.js";
 import { ExternalCapabilityContext, ExternalInterfaceError, ExternalPrincipal } from "./contract.js";
 
@@ -14,6 +15,40 @@ const MODERN = "2026-07-28";
 const LEGACY = ["2025-11-25", "2025-06-18", "2025-03-26"] as const;
 const SUPPORTED = [MODERN, ...LEGACY];
 const MAX_BYTES = 1024 * 1024;
+const MCP_PATHS = ["/mcp", "/api/mcp"] as const;
+const META_PREFIX = "/.well-known/oauth-protected-resource";
+const LUTH_ISSUER = new URL("/api/auth", DEFAULT_LUTH_URL).href;
+function metadataDocument(request: Request): Response | null {
+  const url = new URL(request.url);
+  if (url.pathname !== META_PREFIX && !MCP_PATHS.some(path =>
+    url.pathname === META_PREFIX + path)) return null;
+  if (request.method !== "GET") return new Response(null, {
+    status: 405, headers: { allow: "GET", "cache-control": "no-store" },
+  });
+  const path = url.pathname === META_PREFIX ? "/mcp" : url.pathname.slice(META_PREFIX.length);
+  return Response.json({
+    resource: url.origin + path,
+    authorization_servers: [LUTH_ISSUER],
+    bearer_methods_supported: ["header"],
+  }, { headers: {
+    "cache-control": "no-store", "access-control-allow-origin": "*",
+    "x-content-type-options": "nosniff",
+  } });
+}
+function unauthorizedRequest(request: Request, version: string): Response {
+  const url = new URL(request.url);
+  const metadata = url.origin + META_PREFIX + url.pathname;
+  return new Response(JSON.stringify({
+    jsonrpc: "2.0", id: null,
+    error: { code: -32001, message: "Authentication required" },
+  }), {
+    status: 401, headers: {
+      ...headers(version),
+      "www-authenticate": 'Bearer resource_metadata="' + metadata + '"',
+    },
+  });
+}
+
 const record = (value: unknown): value is Record<string, unknown> =>
   !!value && typeof value === "object" && !Array.isArray(value);
 const identity = (options: McpAdapterOptions) => ({
@@ -48,7 +83,9 @@ const rpcError = (
  */
 export function createMcpHandler(options: McpAdapterOptions) {
   return async (request: Request): Promise<Response | null> => {
-    if (!["/mcp", "/api/mcp"].includes(new URL(request.url).pathname)) return null;
+    const oauthMetadata = metadataDocument(request);
+    if (oauthMetadata) return oauthMetadata;
+    if (!MCP_PATHS.includes(new URL(request.url).pathname as typeof MCP_PATHS[number])) return null;
     if (request.method !== "POST") {
       return new Response("Method Not Allowed", { status: 405, headers: { allow: "POST", "cache-control": "no-store" } });
     }
@@ -134,6 +171,9 @@ export function createMcpHandler(options: McpAdapterOptions) {
     } catch {
       return rpcError(id, -32603, "Authentication unavailable", version, 503);
     }
+    // HTTP MCP clients need a standards-based OAuth challenge, not a hidden
+    // empty tool list. Never advertise or execute remote tools anonymously.
+    if (!principal?.userId) return unauthorizedRequest(request, version);
     const context: ExternalCapabilityContext = {
       principal, transport: "mcp",
       requestId: request.headers.get("x-request-id") ?? crypto.randomUUID(),
