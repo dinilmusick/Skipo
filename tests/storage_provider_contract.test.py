@@ -97,3 +97,17 @@ def test_minimal_generator_preserves_luth_principal_scope(tmp_path):
     assert "luthFetch('/api/auth/workspaces'" in app
     assert "setWorkspaces" not in app
     assert "useEffect" not in app
+
+
+def test_owner_scoped_google_folder_selection_is_exposed_to_floks():
+    """Authorized users may pick a folder for an existing Google connection."""
+    routes = (VITE / "src/backend/storage/canonicalCapabilityRoutes.ts").read_text()
+    allowlist = routes.split("BROWSER_STORAGE_OPERATIONS = Object.freeze([", 1)[1].split("] as const)", 1)[0]
+    assert "'selectGoogleDriveRootFolder'" in allowlist
+    assert "'listGoogleDriveFolders'" in allowlist
+    assert "'getGoogleDriveAccountIdentity'" in allowlist
+    # Client fields cannot override the server-verified Luth owner.
+    assert "userId, env: workspaceEnvironment(env)" in routes
+    assert "CANONICAL_GOOGLE_DRIVE_BROKER_UNAVAILABLE" in routes
+    # Folder selection is not a new OAuth, Google credential or runtime env.
+    assert "GOOGLE_DRIVE_CLIENT_SECRET" not in routes
