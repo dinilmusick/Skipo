@@ -273,3 +273,29 @@ it("negotiates explicit legacy versions and rejects unknown versions without fal
     code: -32022, data: { requested: "2029-01-01" },
   });
 });
+
+it('advertises Luth OAuth protected resource metadata for external MCP clients', async () => {
+  const s = setup(null);
+  const mcp = createMcpHandler({
+    registry: s.registry,
+    authenticate: s.authenticate,
+    authorizationServer: 'https://luth.example.test/api/auth',
+  });
+  const metadata = await mcp(new Request('https://app.example.test/.well-known/oauth-protected-resource', {method:'GET'}));
+  expect(metadata?.status).toBe(200);
+  expect(await metadata!.json()).toMatchObject({
+    resource:'https://app.example.test',
+    authorization_servers:['https://luth.example.test/api/auth'],
+  });
+  const denied = await mcp(new Request('https://app.example.test/mcp',{method:'POST',body:JSON.stringify({
+    jsonrpc:'2.0',id:2,method:'tools/list',
+  })}));
+  expect(denied?.status).toBe(401);
+  expect(denied?.headers.get('www-authenticate')).toContain('resource_metadata="https://app.example.test/.well-known/oauth-protected-resource"');
+  expect(s.execute).not.toHaveBeenCalled();
+  const call = await mcp(new Request('https://app.example.test/api/mcp',{method:'POST',body:JSON.stringify({
+    jsonrpc:'2.0',id:3,method:'tools/call',params:{name:'math.double',arguments:{value:2}},
+  })}));
+  expect(call?.status).toBe(401);
+  expect(s.execute).not.toHaveBeenCalled();
+});
