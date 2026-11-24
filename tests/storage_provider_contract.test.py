@@ -131,3 +131,14 @@ def test_shared_google_drive_backend_pin_and_frozen_consumer_integrity():
         assert integrity in source
         assert "@ultrst-armada/kloks@3.0.14" not in source
 
+
+    ui_version = root["dependencies"]["@ultrst-armada/floks"]
+    assert ui_version == "2.0.19"
+    assert vite["dependencies"]["@ultrst-armada/floks"] == ui_version
+    assert registry["applicationState"]["dependencies"]["@ultrst-armada/floks"] == ui_version
+    ui_integrity = "sha512-8hSDiPuM/hWekCkV1pjUTTh7NA295P0nyIii1u84aBCk/t8wla6dwpd8aMLNwvjVIOC9rvB44S3m/zQ5dPx6fA=="
+    for lock in (ROOT / "pnpm-lock.yaml", VITE / "pnpm-lock.yaml"):
+        source = lock.read_text()
+        assert "'@ultrst-armada/floks@2.0.19':" in source
+        assert ui_integrity in source
+        assert "@ultrst-armada/floks@2.0.18" not in source
