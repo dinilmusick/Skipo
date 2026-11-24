@@ -6,6 +6,8 @@ export interface McpAdapterOptions {
   authenticate(request: Request): Promise<ExternalPrincipal | null>;
   serverName?: string;
   serverVersion?: string;
+  /** Canonical Luth issuer URL; only the application composition supplies this. */
+  authorizationServer?: string;
 }
 
 type RpcRequest = { jsonrpc?: unknown; id?: unknown; method?: unknown; params?: unknown };
@@ -14,6 +16,22 @@ const MODERN = "2026-07-28";
 const LEGACY = ["2025-11-25", "2025-06-18", "2025-03-26"] as const;
 const SUPPORTED = [MODERN, ...LEGACY];
 const MAX_BYTES = 1024 * 1024;
+const METADATA_PATHS = [
+  "/.well-known/oauth-protected-resource",
+  "/.well-known/oauth-protected-resource/mcp",
+  "/.well-known/oauth-protected-resource/api/mcp",
+];
+function challenge(request: Request): Response {
+  const url = new URL(request.url);
+  const metadata = new URL("/.well-known/oauth-protected-resource", url.origin).href;
+  return new Response(JSON.stringify({ error: "UNAUTHENTICATED", message: "OAuth authorization required." }), {
+    status: 401, headers: {
+      "content-type": "application/json",
+      "cache-control": "no-store",
+      "www-authenticate": 'Bearer resource_metadata="' + metadata + '"',
+    },
+  });
+}
 const record = (value: unknown): value is Record<string, unknown> =>
   !!value && typeof value === "object" && !Array.isArray(value);
 const identity = (options: McpAdapterOptions) => ({
@@ -48,7 +66,25 @@ const rpcError = (
  */
 export function createMcpHandler(options: McpAdapterOptions) {
   return async (request: Request): Promise<Response | null> => {
-    if (!["/mcp", "/api/mcp"].includes(new URL(request.url).pathname)) return null;
+    const url = new URL(request.url);
+    if (METADATA_PATHS.includes(url.pathname) && options.authorizationServer) {
+      if (request.method !== "GET") return new Response(null, { status: 405, headers: { allow: "GET" } });
+      const issuer = new URL(options.authorizationServer);
+      if (issuer.protocol !== "https:" || issuer.username || issuer.password || issuer.search || issuer.hash) {
+        return new Response(null, { status: 503, headers: { "cache-control": "no-store" } });
+      }
+      // One resource identifier per app origin; both /mcp and /api/mcp are aliases.
+      return Response.json({
+        resource: url.origin,
+        authorization_servers: [issuer.href],
+        scopes_supported: ["openid", "profile", "email", "offline_access"],
+      }, { headers: {
+        "cache-control": "no-store",
+        "access-control-allow-origin": "*",
+        "x-content-type-options": "nosniff",
+      } });
+    }
+    if (!["/mcp", "/api/mcp"].includes(url.pathname)) return null;
     if (request.method !== "POST") {
       return new Response("Method Not Allowed", { status: 405, headers: { allow: "POST", "cache-control": "no-store" } });
     }
@@ -134,6 +170,7 @@ export function createMcpHandler(options: McpAdapterOptions) {
     } catch {
       return rpcError(id, -32603, "Authentication unavailable", version, 503);
     }
+    if (!principal?.userId && options.authorizationServer) return challenge(request);
     const context: ExternalCapabilityContext = {
       principal, transport: "mcp",
       requestId: request.headers.get("x-request-id") ?? crypto.randomUUID(),
