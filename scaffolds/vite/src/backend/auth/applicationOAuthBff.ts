@@ -21,6 +21,18 @@ function config(request: Request, env: Record<string, unknown>): Record<string, 
   return { APP_URL: parsed.origin };
 }
 
+export async function createSkipoGoogleDriveAuthorizationRequest(
+  request: Request,
+  env: Record<string, unknown> = {},
+  returnTo: string,
+): Promise<{ authorizationUrl: string; expiresAt: string; setCookieHeader?: string }> {
+  return createCanonicalApplicationOAuthBff(
+    request,
+    config(request, env),
+    SKIPO_OAUTH_APP_ID,
+  ).createGoogleDriveAuthorizationRequest(request, { returnTo });
+}
+
 /** Kloks owns the public-client PKCE flow and the first-party HttpOnly cookie. */
 export async function handleSkipoApplicationOAuth(
   request: Request, env: Record<string, unknown> = {},
