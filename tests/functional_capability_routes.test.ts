@@ -7,6 +7,11 @@ const fetchHandler = (request: Request, env: Record<string, unknown> = {}) =>
 import { DEFAULT_LUTH_URL } from '@ultrst-armada/kloks/auth';
 
 let stubbedPrincipal: { id: string; email: string; name?: string } | null = null;
+let stubbedGoogleConnect: ((request: Request, input: { returnTo: string }) => Promise<{
+  authorizationUrl: string;
+  expiresAt: string;
+  setCookieHeader?: string;
+}>) | null = null;
 const sessionCookie = 'ultrst_oidc_session=s1.' + 'a'.repeat(16) + '.' + 'b'.repeat(64);
 
 vi.mock('@ultrst-armada/kloks/backend/auth', async (importOriginal) => {
@@ -27,6 +32,12 @@ vi.mock('@ultrst-armada/kloks/backend/auth', async (importOriginal) => {
           }
           return real.getSession(current);
         },
+        createGoogleDriveAuthorizationRequest: async (current: Request, input: { returnTo: string }) => {
+          if (stubbedGoogleConnect) {
+            return stubbedGoogleConnect(current, input);
+          }
+          return real.createGoogleDriveAuthorizationRequest(current, input);
+        },
       };
     },
   };
@@ -34,6 +45,7 @@ vi.mock('@ultrst-armada/kloks/backend/auth', async (importOriginal) => {
 
 afterEach(() => {
   stubbedPrincipal = null;
+  stubbedGoogleConnect = null;
   vi.restoreAllMocks();
 });
 
@@ -140,41 +152,39 @@ describe('actual Vite Fetch ingress to canonical Kloks', () => {
 
 
 describe('Google Drive OAuth boundary over the actual Vite ingress', () => {
-  const intent = 'a'.repeat(43);
-  const handoff = 'https://broker.example.test/api/workspaces/storage/google/start?intent=' + intent;
-  it('fails closed without the system-owned broker', async () => {
+  const handoff = `${DEFAULT_LUTH_URL}/api/storage/connections/google/start?state=signed-state`;
+  const expiresAt = '2026-12-01T00:00:00.000Z';
+
+  it('requires a valid returnTo string for Google Drive authorization', async () => {
     stubLuthSession('verified-luth-user');
     const execute = vi.spyOn(StorageServiceFacade, 'execute');
     const response = await fetchHandler(new Request('http://localhost:3000/api/auth/storage/invoke', {
       method: 'POST', headers: { cookie: sessionCookie, 'content-type': 'application/json' },
-      body: JSON.stringify({ operation: 'createGoogleDriveAuthorizationRequest', input: {
-        returnTo: 'http://localhost:3000/',
-      } }),
+      body: JSON.stringify({ operation: 'createGoogleDriveAuthorizationRequest', input: {} }),
     }), { APP_URL: 'http://localhost:3000' });
     expect(response.status).toBe(400);
-    expect((await response.json()).error).toBe('CANONICAL_GOOGLE_DRIVE_BROKER_UNAVAILABLE');
     expect(execute).not.toHaveBeenCalled();
   });
 
-  it('hands off an authenticated principal without returning Google state, codes or tokens', async () => {
+  it('delegates Google Drive connect through the canonical Kloks BFF without exposing secrets', async () => {
     stubLuthSession('verified-luth-user');
-    const requestAuthorization = vi.fn().mockResolvedValue({ authorizationUrl: handoff });
+    const connectSpy = vi.fn(async (_req: Request, input: { returnTo: string }) => {
+      expect(input.returnTo).toBe('http://localhost:3000/');
+      return { authorizationUrl: handoff, expiresAt };
+    });
+    stubbedGoogleConnect = connectSpy;
     const execute = vi.spyOn(StorageServiceFacade, 'execute');
     const response = await fetchHandler(new Request('http://localhost:3000/api/auth/storage/invoke', {
       method: 'POST', headers: { cookie: sessionCookie, 'content-type': 'application/json' },
       body: JSON.stringify({ operation: 'createGoogleDriveAuthorizationRequest', input: {
         userId: 'attacker', returnTo: 'http://localhost:3000/',
       } }),
-    }), { APP_URL: 'http://localhost:3000',
-      CANONICAL_STORAGE_BROKER: { requestAuthorization } });
+    }), { APP_URL: 'http://localhost:3000' });
     expect(response.status).toBe(200);
     expect(response.headers.get('set-cookie')).toBeNull();
     const payload = await response.json();
-    expect(payload).toEqual({ authorizationUrl: handoff });
-    expect(requestAuthorization).toHaveBeenCalledWith({
-      verifiedUserId: 'verified-luth-user', applicationId: 'my-app',
-      returnTo: 'http://localhost:3000/',
-    });
+    expect(payload).toEqual({ success: true, authorizationUrl: handoff, expiresAt });
+    expect(connectSpy).toHaveBeenCalledTimes(1);
     expect(execute).not.toHaveBeenCalled();
   });
 
@@ -191,14 +201,12 @@ describe('Google Drive OAuth boundary over the actual Vite ingress', () => {
 
   it('prevents cross-origin redirect handoffs', async () => {
     stubLuthSession('verified-luth-user');
-    const requestAuthorization = vi.fn().mockResolvedValue({ authorizationUrl: handoff });
     const response = await fetchHandler(new Request('http://localhost:3000/api/auth/storage/invoke', {
       method: 'POST', headers: { cookie: sessionCookie, 'content-type': 'application/json' },
       body: JSON.stringify({ operation: 'createGoogleDriveAuthorizationRequest',
         input: { returnTo: 'https://attacker.example.invalid/callback' } }),
-    }), { APP_URL: 'http://localhost:3000', CANONICAL_STORAGE_BROKER: { requestAuthorization } });
+    }), { APP_URL: 'http://localhost:3000' });
     expect(response.status).toBe(400);
-    expect(requestAuthorization).not.toHaveBeenCalled();
   });
 });
 
@@ -259,7 +267,7 @@ describe('Workspace-root isolation and provider I/O through the actual Vite ingr
     expect(execute).not.toHaveBeenCalled();
   });
 
-  it('does not advertise Google authorization without the broker even if Kloks reports it', async () => {
+  it('forwards canonical provider capabilities from Kloks', async () => {
     stubLuthSession('verified-luth-user');
     vi.spyOn(StorageServiceFacade, 'execute').mockResolvedValue({
       providers: [{ id: 'google_drive', available: true }, { id: 'backblaze_b2', available: true }],
@@ -270,10 +278,7 @@ describe('Workspace-root isolation and provider I/O through the actual Vite ingr
     }));
     expect(response.status).toBe(200);
     const data = await response.json();
-    expect(data.providers[0].available).toBe(false);
-    expect(data.providers[0].enabled).toBe(false);
-    expect(data.providers[0].canCreateConnection).toBe(false);
-    expect(data.providers[0].unavailableReason).toBe('CANONICAL_GOOGLE_DRIVE_BROKER_UNAVAILABLE');
+    expect(data.providers[0].available).toBe(true);
     expect(data.providers[1].available).toBe(true);
   });
 });

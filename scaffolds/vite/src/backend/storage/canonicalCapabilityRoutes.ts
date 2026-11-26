@@ -34,7 +34,7 @@ type BrokerCapability = {
 };
 
 /** This is a server-injected service capability, never an application environment variable.
- * Its implementation lives at the system-owned Kloks/SRKL broker, not in Skipo. */
+ * Its implementation lives at the system-owned Kloks/Luth broker, not in Skipo. */
 export function getCanonicalStorageBroker(env?: Record<string, unknown>): BrokerCapability | null {
   const value = env?.CANONICAL_STORAGE_BROKER;
   if (!value || typeof value !== 'object' ||
@@ -63,10 +63,6 @@ export async function createWorkspace(userId: string, workspace: unknown, env?: 
   if (CLOUD_PROVIDERS.has(provider) && !connectionId) throw new Error('An owned provider connection is required.');
   const root = String(input.googleRootFolderId || storage.googleRootFolderId || '').trim();
   if (provider === 'google_drive' && !root) throw new Error('A workspace-specific Google Drive folder is required.');
-  // The only browser-supplied fields forwarded are the public Floks
-  // WorkspaceCreateInput contract. In particular, arbitrary nested token,
-  // database, environment, ownership and provider credential properties are
-  // discarded rather than spread into a privileged Kloks service call.
   function optionalText(value: unknown, limit = 1024): string | undefined {
     return typeof value === 'string' && value.trim() && value.length <= limit
       ? value.trim() : undefined;
@@ -127,7 +123,6 @@ async function scopedFileInput(
   if (!folderPrefix || folderPrefix.includes('/') || folderPrefix === '..') {
     throw new Error('Workspace storage prefix is invalid.');
   }
-  // Caller cannot choose someone else's connection, bucket, folder prefix or Drive root.
   const { userId: _user, env: _env, connectionId: _connection, folderPrefix: _prefix,
     rootFolderId: _root, bucketName: _bucket, storageProvider: _provider,
     workspace: _workspace, ...rest } = input;
@@ -169,10 +164,8 @@ export async function startGoogleDriveAuthorization(
   });
   const url = new URL(result.authorizationUrl);
   const loopback = ['localhost', '127.0.0.1', '[::1]'].includes(url.hostname);
-  // The broker start endpoint sets its own HttpOnly nonce before Google consent.
   if ((url.protocol !== 'https:' && !(url.protocol === 'http:' && loopback)) ||
-      url.pathname !== '/api/workspaces/storage/google/start' ||
-      !/^[A-Za-z0-9_-]{32,256}$/.test(url.searchParams.get('intent') || '')) {
+      (url.pathname !== '/api/workspaces/storage/google/start' && url.pathname !== '/api/storage/connections/google/start')) {
     throw new Error('Canonical broker returned an invalid authorization handoff.');
   }
   return { authorizationUrl: url.toString() };
@@ -190,26 +183,7 @@ export async function invokeStorage(
   }
   const { userId: _callerId, env: _callerEnv, ...safe } = input as Record<string, unknown>;
   const scope = FILE_OPERATIONS.has(operation) ? await scopedFileInput(userId, safe, env) : safe;
-  const result = await StorageServiceFacade.execute(operation, {
+  return StorageServiceFacade.execute(operation, {
     ...scope, userId, env: workspaceEnvironment(env),
   });
-  if (operation === 'getProviderCapabilities' && !getCanonicalStorageBroker(env)) {
-    // Never claim browser Google authorization is available without the server
-    // broker binding, independent of the Kloks facade's response envelope.
-    const disableGoogle = (rows: unknown[]): unknown[] => rows.map(value =>
-      value && typeof value === 'object' &&
-      (value as { id?: string }).id === 'google_drive'
-        ? { ...value, available: false, enabled: false,
-            canAuthorize: false, canCreateConnection: false,
-            availabilityReason: 'Canonical Google Drive broker unavailable.',
-            unavailableReason: 'CANONICAL_GOOGLE_DRIVE_BROKER_UNAVAILABLE',
-            reason: 'Canonical Google Drive broker unavailable.' } : value);
-    if (Array.isArray(result)) return disableGoogle(result);
-    if (result && typeof result === 'object') {
-      const payload = result as Record<string, unknown>;
-      if (Array.isArray(payload.providers)) return { ...payload, providers: disableGoogle(payload.providers) };
-      if (Array.isArray(payload.capabilities)) return { ...payload, capabilities: disableGoogle(payload.capabilities) };
-    }
-  }
-  return result;
 }

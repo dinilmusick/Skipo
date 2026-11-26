@@ -121,13 +121,12 @@ def test_shared_google_drive_backend_pin_and_frozen_consumer_integrity():
     vite = json.loads((VITE / "package.json").read_text())
     registry = json.loads((ROOT / "architecture/capabilities/registry.json").read_text())
     published = root["dependencies"]["@ultrst-armada/kloks"]
-    assert published == "3.0.16"
+    assert published == "3.0.24"
     assert vite["dependencies"]["@ultrst-armada/kloks"] == published
     assert registry["applicationState"]["dependencies"]["@ultrst-armada/kloks"] == published
-    integrity = "sha512-xJbDMLYczWi8Nbb3aYIp3uRSSbIwWVlkxNrjRQua3KXzpl9avn3StpTiPIbzX7gsZ6xJkvhSmwykVtMEUaIeyg=="
+    integrity = "sha512-QeRYoofRN/Hy0ZbiCzkqn0fA5R4oUsxzow+fqoL/ZxRjJX9i/fB4BiIMVVzBTph3fviOZs03kCSjVjG1WJRUEA=="
     for lock in (ROOT / "pnpm-lock.yaml", VITE / "pnpm-lock.yaml"):
         source = lock.read_text()
-        assert "'@ultrst-armada/kloks@3.0.16':" in source
+        assert "'@ultrst-armada/kloks@3.0.24':" in source
         assert integrity in source
         assert "@ultrst-armada/kloks@3.0.14" not in source
-

@@ -1,11 +1,14 @@
 import { ecosystem } from '../ecosystem/AppEcosystem_Impure.js';
 import { handleUiSessionRequest } from '@ultrst-armada/kloks/backend/ui-session';
-import { handleSkipoApplicationOAuth } from '../auth/applicationOAuthBff.js';
+import {
+  createSkipoGoogleDriveAuthorizationRequest,
+  handleSkipoApplicationOAuth,
+} from '../auth/applicationOAuthBff.js';
 import { appId } from '../ecosystem/appIdentity_Pure.js';
 import { authenticateLuthRequest } from '../auth/luthSession.js';
 import { fetch as universalFetch } from '../../app.js';
 import {
-  listWorkspaces, createWorkspace, invokeStorage, startGoogleDriveAuthorization,
+  listWorkspaces, createWorkspace, invokeStorage,
 } from '../storage/canonicalCapabilityRoutes.js';
 import { decodeStorageRequest, encodeStorageResponse } from '../storage/storageHttpCodec.js';
 
@@ -19,8 +22,8 @@ const cors = {
   'Access-Control-Allow-Methods': 'GET, POST, PUT, PATCH, DELETE, OPTIONS',
   'Access-Control-Allow-Headers': 'Content-Type, Authorization, X-Request-Id',
 };
-const json = (value: unknown, status = 200) => new Response(JSON.stringify(value), {
-  status, headers: { 'content-type': 'application/json', 'cache-control': 'no-store', ...cors },
+const json = (value: unknown, status = 200, extraHeaders: Record<string, string> = {}) => new Response(JSON.stringify(value), {
+  status, headers: { 'content-type': 'application/json', 'cache-control': 'no-store', ...cors, ...extraHeaders },
 });
 
 export async function fetchHandler(request: Request, env: Env = {}): Promise<Response> {
@@ -85,8 +88,12 @@ export async function fetchHandler(request: Request, env: Env = {}): Promise<Res
         if (typeof returnTo !== 'string') {
           return json({ success: false, error: 'Authenticated client redirect required.' }, 400);
         }
-        const handoff = await startGoogleDriveAuthorization(userId, returnTo, env);
-        return json(handoff);
+        const handoff = await createSkipoGoogleDriveAuthorizationRequest(request, env, returnTo);
+        return json(
+          { success: true, authorizationUrl: handoff.authorizationUrl, expiresAt: handoff.expiresAt },
+          200,
+          handoff.setCookieHeader ? { 'Set-Cookie': handoff.setCookieHeader } : {},
+        );
       }
       const operation = body.operation || '';
       const result = await invokeStorage(userId, operation, decodeStorageRequest(operation, body.input), env);
