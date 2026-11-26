@@ -42,7 +42,7 @@ test('Google authorization is delegated to an authenticated system broker, not a
   const adapter = read('src/backend/adapters/httpsAdapter.ts');
   const service = read('src/backend/storage/canonicalCapabilityRoutes.ts');
   const backend = read('src/backend/AppBackend.ts');
-  assert.match(adapter, /startGoogleDriveAuthorization/);
+  assert.match(adapter, /createSkipoGoogleDriveAuthorizationRequest/);
   assert.match(adapter, /'\/api\/storage\/google-drive\/callback'/);
   assert.doesNotMatch(adapter, /completeGoogleDriveOAuth|skipo_google_drive_nonce|set-cookie/);
   assert.match(service, /CANONICAL_GOOGLE_DRIVE_BROKER_UNAVAILABLE/);
