@@ -37,7 +37,11 @@ export async function createSkipoGoogleDriveAuthorizationRequest(
 export async function handleSkipoApplicationOAuth(
   request: Request, env: Record<string, unknown> = {},
 ): Promise<Response | null> {
-  if (!new URL(request.url).pathname.startsWith('/api/auth/oidc/')) return null;
+  // The same canonical Kloks OAuth BFF also serves same-origin universal
+  // initialization: /api/auth/oidc/discovery and /api/initialization/config.
+  const pathname = new URL(request.url).pathname;
+  if (!pathname.startsWith('/api/auth/oidc/') &&
+      pathname !== '/api/initialization/config') return null;
   try {
     return await createCanonicalApplicationOAuthBff(
       request, config(request, env), SKIPO_OAUTH_APP_ID,
@@ -67,7 +71,7 @@ export async function getSkipoApplicationSession(
         !value.session?.id) return null;
     return { authenticated: true,
       user: { id: value.user.id, email: value.user.email,
-        name: typeof value.user.name === 'string' ? value.user.name : undefined },
+        name: typeof value.name === 'string' ? undefined : undefined },
       session: { id: value.session.id,
         expiresAt: typeof value.session.expiresAt === 'string' ?
           value.session.expiresAt : undefined },
