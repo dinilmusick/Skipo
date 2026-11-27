@@ -16,6 +16,17 @@ def test_vite_scaffold_canonical_gate_before_protected_services():
     assert 'getAuthHeaders()' not in source
     assert 'SYSTEM_DATABASE_URL' not in source
 
+def test_vite_scaffold_same_origin_universal_initialization_bff_and_client():
+    bff = (ROOT/'scaffolds/vite/src/backend/auth/applicationOAuthBff.ts').read_text(encoding='utf-8')
+    assert "pathname !== '/api/initialization/config'" in bff
+    assert 'createCanonicalApplicationOAuthBff' in bff
+    init = (ROOT/'scaffolds/vite/src/libraries/client/universalInitialization.ts').read_text(encoding='utf-8')
+    assert 'createApplicationUniversalInitializationClient' in init
+    assert 'getSkipoApplicationId' in init
+    lowered = init.lower()
+    for banned in ('authorization', 'bearer', 'getauthheaders', 'x-session-token', 'luth.blueprint'):
+        assert banned not in lowered
+
 def test_generic_generator_first_party_verified_gate_and_real_workspaces(tmp_path):
     target = tmp_path / 'UniversalDemo'
     finished = subprocess.run(
@@ -34,6 +45,13 @@ def test_generic_generator_first_party_verified_gate_and_real_workspaces(tmp_pat
     assert 'createCanonicalApplicationOAuthBff' in bff
     assert "const appId = 'universaldemo'" in bff
     assert 'getSkipoApplicationPrincipal' in guard
+    assert "pathname !== '/api/initialization/config'" in bff
+    init = (target/'src/libraries/universalInitialization.ts').read_text(encoding='utf-8')
+    assert 'createApplicationUniversalInitializationClient' in init
+    assert "appId: 'universaldemo'" in init
+    lowered = init.lower()
+    for banned in ('authorization', 'bearer', 'getauthheaders', 'x-session-token'):
+        assert banned not in lowered
 
 def test_registry_published_versions_aligned():
     registry = json.loads((ROOT/'architecture/capabilities/registry.json').read_text())
