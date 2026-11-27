@@ -71,7 +71,7 @@ export async function getSkipoApplicationSession(
         !value.session?.id) return null;
     return { authenticated: true,
       user: { id: value.user.id, email: value.user.email,
-        name: typeof value.name === 'string' ? undefined : undefined },
+        name: typeof value.user.name === 'string' ? value.user.name : undefined },
       session: { id: value.session.id,
         expiresAt: typeof value.session.expiresAt === 'string' ?
           value.session.expiresAt : undefined },
