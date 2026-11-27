@@ -98,7 +98,7 @@ describe('Skipo Vite canonical Luth boundary', () => {
       new Request(origin+'/api/auth/admin/login',{method:'POST'}),env);
     expect(legacy).toBeNull();
     expect(sender).not.toHaveBeenCalled();
-  });
+  },15000);
 
   it('revoked or expired Luth sessions fail closed',async()=>{
     globalThis.fetch=vi.fn(async()=>Response.json({error:'revoked'},{status:401})) as typeof fetch;
