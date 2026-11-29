@@ -105,6 +105,8 @@ def test_owner_scoped_google_folder_selection_is_exposed_to_floks():
     allowlist = routes.split("BROWSER_STORAGE_OPERATIONS = Object.freeze([", 1)[1].split("] as const)", 1)[0]
     assert "'selectGoogleDriveRootFolder'" in allowlist
     assert "'listGoogleDriveFolders'" in allowlist
+    assert "'createGoogleDriveFolder'" in allowlist
+    assert "'renameGoogleDriveFolder'" in allowlist
     assert "'getGoogleDriveAccountIdentity'" in allowlist
     # Client fields cannot override the server-verified Luth owner.
     assert "userId, env: workspaceEnvironment(env)" in routes
@@ -121,12 +123,12 @@ def test_shared_google_drive_backend_pin_and_frozen_consumer_integrity():
     vite = json.loads((VITE / "package.json").read_text())
     registry = json.loads((ROOT / "architecture/capabilities/registry.json").read_text())
     published = root["dependencies"]["@ultrst-armada/kloks"]
-    assert published == "3.0.29"
+    assert published == "3.0.30"
     assert vite["dependencies"]["@ultrst-armada/kloks"] == published
     assert registry["applicationState"]["dependencies"]["@ultrst-armada/kloks"] == published
-    integrity = "sha512-mUReDYZDWxDdviikLdu05tkZmZ/KP6ACjQwhUCGfZ3STuE2qND5yhqL9Vv9rmYXNxPPGIdr19B/pMHzaFmCP4A=="
+    integrity = "sha512-op7mF7T7e9iuNrG3WEYQ4rRAT7zdPcyG9oXWnIdCAag5imT4Gr6ev3HggmpZ/ptCQNC6VNBej+7PRUWNAHlQ6g=="
     for lock in (ROOT / "pnpm-lock.yaml", VITE / "pnpm-lock.yaml"):
         source = lock.read_text()
-        assert "'@ultrst-armada/kloks@3.0.29':" in source
+        assert "'@ultrst-armada/kloks@3.0.30':" in source
         assert integrity in source
-        assert "@ultrst-armada/kloks@3.0.25" not in source
+        assert "@ultrst-armada/kloks@3.0.29" not in source

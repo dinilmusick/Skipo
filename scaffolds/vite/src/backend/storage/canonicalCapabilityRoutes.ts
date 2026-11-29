@@ -9,6 +9,8 @@ export const BROWSER_STORAGE_OPERATIONS = Object.freeze([
   'createBackblazeConnection',
   'listBackblazeConnectionBuckets',
   'listGoogleDriveFolders',
+  'createGoogleDriveFolder',
+  'renameGoogleDriveFolder',
   'selectGoogleDriveRootFolder',
   'getGoogleDriveAccountIdentity',
   'testGoogleDriveConnection',
