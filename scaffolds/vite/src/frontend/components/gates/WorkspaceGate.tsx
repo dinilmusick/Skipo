@@ -110,7 +110,15 @@ export function WorkspaceGate({
           await refresh();
         }
       }}
-      onDeleteWorkspace={onDeleteWorkspace}
+      onDeleteWorkspace={async (id) => {
+        if (onDeleteWorkspace) await onDeleteWorkspace(id);
+        else {
+          await requestJson(`/api/auth/workspaces/${encodeURIComponent(id)}`, {
+            method: 'DELETE',
+          });
+          await refresh();
+        }
+      }}
       onLogout={onLogout}
       appName={appName}
       loading={loading}
