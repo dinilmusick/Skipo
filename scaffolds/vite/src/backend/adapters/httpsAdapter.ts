@@ -8,7 +8,7 @@ import { appId } from '../ecosystem/appIdentity_Pure.js';
 import { authenticateLuthRequest } from '../auth/luthSession.js';
 import { fetch as universalFetch } from '../../app.js';
 import {
-  listWorkspaces, createWorkspace, invokeStorage,
+  listWorkspaces, createWorkspace, deleteWorkspace, invokeStorage,
 } from '../storage/canonicalCapabilityRoutes.js';
 import { decodeStorageRequest, encodeStorageResponse } from '../storage/storageHttpCodec.js';
 
@@ -40,6 +40,7 @@ export async function fetchHandler(request: Request, env: Env = {}): Promise<Res
 
   // Application capability endpoints must not be consumed by generic external interfaces.
   const capabilityRequest = path === '/api/workspaces' || path === '/api/workspace' ||
+    path.startsWith('/api/workspaces/') ||
     path.startsWith('/api/storage/') || path.startsWith('/api/ui-session/');
   if (!capabilityRequest) {
     const sharedResponse = await universalFetch(request, env);
@@ -58,6 +59,11 @@ export async function fetchHandler(request: Request, env: Env = {}): Promise<Res
     if (path === '/api/workspaces' || path === '/api/workspace') {
       if (request.method === 'GET') return json(await listWorkspaces(userId, env));
       if (request.method === 'POST') return json(await createWorkspace(userId, await request.json(), env), 201);
+    }
+
+    const workspaceDeleteMatch = path.match(/^\/api\/workspaces\/([^/]+)$/);
+    if (workspaceDeleteMatch && request.method === 'DELETE') {
+      return json(await deleteWorkspace(userId, decodeURIComponent(workspaceDeleteMatch[1]), env));
     }
 
     if (path === '/api/storage/connections') {
