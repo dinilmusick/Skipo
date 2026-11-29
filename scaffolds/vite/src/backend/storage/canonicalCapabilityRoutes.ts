@@ -96,6 +96,16 @@ export async function createWorkspace(userId: string, workspace: unknown, env?: 
   });
 }
 
+export async function deleteWorkspace(userId: string, workspaceId: string, env?: Record<string, unknown>) {
+  if (!userId) throw new Error('Verified Luth identity required.');
+  if (!workspaceId || !workspaceId.trim()) throw new Error('Workspace identity is required.');
+  return WorkspaceServiceFacade.execute('deleteWorkspace', {
+    userId,
+    workspaceId: workspaceId.trim(),
+    env: workspaceEnvironment(env),
+  });
+}
+
 function validRelativePath(value: unknown): boolean {
   return typeof value === 'string' && value.length > 0 && value.length <= 1024 &&
     !value.startsWith('/') && !value.includes('\\') &&
