@@ -16,9 +16,10 @@ function config(request: Request, env: Record<string, unknown>): Record<string, 
   const parsed = new URL(origin);
   if (parsed.origin !== origin || new URL(request.url).origin !== parsed.origin)
     throw new Error('APPLICATION_ORIGIN_MISMATCH');
-  // Ensure this consumer always uses Luth's canonical portable BFF, not an
-  // application-local authentication database from older deployments.
-  return { APP_URL: parsed.origin };
+  return {
+    ...env,
+    APP_URL: parsed.origin,
+  };
 }
 
 export async function createSkipoGoogleDriveAuthorizationRequest(
