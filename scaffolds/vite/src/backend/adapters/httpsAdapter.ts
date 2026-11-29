@@ -1,5 +1,6 @@
 import { ecosystem } from '../ecosystem/AppEcosystem_Impure.js';
 import { handleUiSessionRequest } from '@ultrst-armada/kloks/backend/ui-session';
+import { normalizeSystemEnvironment } from '@ultrst-armada/kloks/backend/resolver';
 import {
   createSkipoGoogleDriveAuthorizationRequest,
   handleSkipoApplicationOAuth,
@@ -27,10 +28,11 @@ const json = (value: unknown, status = 200, extraHeaders: Record<string, string>
 });
 
 export async function fetchHandler(request: Request, env: Env = {}): Promise<Response> {
-  const oauth = await handleSkipoApplicationOAuth(request, env);
+  const normalizedEnv = normalizeSystemEnvironment(env, {}, request.url) as Env;
+  const oauth = await handleSkipoApplicationOAuth(request, normalizedEnv);
   if (oauth) return oauth;
-  await ecosystem.observe(env);
-  const invocation = await ecosystem.handle(request, env);
+  await ecosystem.observe(normalizedEnv);
+  const invocation = await ecosystem.handle(request, normalizedEnv);
   if (invocation) return invocation;
   if (request.method === 'OPTIONS') return new Response(null, { status: 204, headers: cors });
   const url = new URL(request.url);
@@ -43,43 +45,43 @@ export async function fetchHandler(request: Request, env: Env = {}): Promise<Res
     path.startsWith('/api/workspaces/') ||
     path.startsWith('/api/storage/') || path.startsWith('/api/ui-session/');
   if (!capabilityRequest) {
-    const sharedResponse = await universalFetch(request, env);
+    const sharedResponse = await universalFetch(request, normalizedEnv);
     if (sharedResponse.status !== 404) return sharedResponse;
   }
 
-  const auth = await authenticateLuthRequest(request, env);
+  const auth = await authenticateLuthRequest(request, normalizedEnv);
   if (auth.status) return json({ success: false, error: auth.error || 'Authentication required.' }, auth.status);
   request = auth.request || request;
   const userId = request.headers.get('x-user-id');
-  const uiSession = await handleUiSessionRequest(request, { appId, principalId: userId || '', env });
+  const uiSession = await handleUiSessionRequest(request, { appId, principalId: userId || '', env: normalizedEnv });
   if (uiSession) return uiSession;
   if (!userId) return json({ success: false, error: 'Verified Luth identity required.' }, 401);
 
   try {
     if (path === '/api/workspaces' || path === '/api/workspace') {
-      if (request.method === 'GET') return json(await listWorkspaces(userId, env));
-      if (request.method === 'POST') return json(await createWorkspace(userId, await request.json(), env), 201);
+      if (request.method === 'GET') return json(await listWorkspaces(userId, normalizedEnv));
+      if (request.method === 'POST') return json(await createWorkspace(userId, await request.json(), normalizedEnv), 201);
     }
 
     const workspaceDeleteMatch = path.match(/^\/api\/workspaces\/([^/]+)$/);
     if (workspaceDeleteMatch && request.method === 'DELETE') {
-      return json(await deleteWorkspace(userId, decodeURIComponent(workspaceDeleteMatch[1]), env));
+      return json(await deleteWorkspace(userId, decodeURIComponent(workspaceDeleteMatch[1]), normalizedEnv));
     }
 
     if (path === '/api/storage/connections') {
       if (request.method === 'GET') {
-        return json({ success: true, connections: await invokeStorage(userId, 'getConnections', {}, env) });
+        return json({ success: true, connections: await invokeStorage(userId, 'getConnections', {}, normalizedEnv) });
       }
       if (request.method === 'POST') {
         const input = await request.json() as Record<string, unknown>;
         if (input.provider !== 'backblaze_b2') return json({ success: false, error: 'Unsupported connection operation.' }, 422);
-        return json(await invokeStorage(userId, 'createBackblazeConnection', input, env), 201);
+        return json(await invokeStorage(userId, 'createBackblazeConnection', input, normalizedEnv), 201);
       }
     }
 
     if (path === '/api/storage/test' && request.method === 'POST') {
       const input = await request.json() as Record<string, unknown>;
-      return json(await invokeStorage(userId, input.provider === 'google_drive' ? 'testGoogleDriveConnection' : 'testBackblazeCredentials', input, env));
+      return json(await invokeStorage(userId, input.provider === 'google_drive' ? 'testGoogleDriveConnection' : 'testBackblazeCredentials', input, normalizedEnv));
     }
 
     if (path === '/api/storage/google-drive/callback') {
@@ -94,7 +96,7 @@ export async function fetchHandler(request: Request, env: Env = {}): Promise<Res
         if (typeof returnTo !== 'string') {
           return json({ success: false, error: 'Authenticated client redirect required.' }, 400);
         }
-        const handoff = await createSkipoGoogleDriveAuthorizationRequest(request, env, returnTo);
+        const handoff = await createSkipoGoogleDriveAuthorizationRequest(request, normalizedEnv, returnTo);
         return json(
           { success: true, authorizationUrl: handoff.authorizationUrl, expiresAt: handoff.expiresAt },
           200,
@@ -102,7 +104,7 @@ export async function fetchHandler(request: Request, env: Env = {}): Promise<Res
         );
       }
       const operation = body.operation || '';
-      const result = await invokeStorage(userId, operation, decodeStorageRequest(operation, body.input), env);
+      const result = await invokeStorage(userId, operation, decodeStorageRequest(operation, body.input), normalizedEnv);
       return json(encodeStorageResponse(operation, result));
     }
   } catch (cause) {
