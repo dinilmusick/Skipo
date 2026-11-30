@@ -8,7 +8,7 @@ import { authenticateLuthRequest, getLuthSession } from '../scaffolds/vite/src/b
 import { handleSkipoApplicationOAuth } from '../scaffolds/vite/src/backend/auth/applicationOAuthBff';
 
 const origin = 'https://app.example.test';
-const env = { APP_URL: origin, SYSTEM_DATABASE_URL_1: 'postgresql://untrusted-legacy-db.invalid/data' };
+const env = { APP_URL: origin };
 const envelope = 's1.'+'a'.repeat(16)+'.'+'b'.repeat(64);
 const cookie = '__Host-ultrst_oidc_session='+envelope;
 const originalFetch = globalThis.fetch;
