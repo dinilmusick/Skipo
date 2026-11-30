@@ -7,7 +7,7 @@
       "description": "Canonical Kloks first-party OIDC BFF and Floks inline login/registration/Google gate.",
       "dependencies": {
         "@ultrst-armada/floks": "2.0.25",
-        "@ultrst-armada/kloks": "3.0.32"
+        "@ultrst-armada/kloks": "3.0.34"
       },
       "providers": [
         {
@@ -80,7 +80,7 @@
       "description": "Canonical workspace selection and workspace service.",
       "dependencies": {
         "@ultrst-armada/floks": "2.0.25",
-        "@ultrst-armada/kloks": "3.0.32"
+        "@ultrst-armada/kloks": "3.0.34"
       },
       "providers": [
         {
@@ -147,7 +147,7 @@
       "kind": "service",
       "description": "Canonical workspace storage service.",
       "dependencies": {
-        "@ultrst-armada/kloks": "3.0.32"
+        "@ultrst-armada/kloks": "3.0.34"
       },
       "providers": [
         {
@@ -197,7 +197,7 @@
       "kind": "service",
       "description": "Canonical MIDI service.",
       "dependencies": {
-        "@ultrst-armada/kloks": "3.0.32"
+        "@ultrst-armada/kloks": "3.0.34"
       },
       "providers": [
         {
@@ -507,7 +507,7 @@
       "@dinilmusick/gutts": "2.2.6",
       "@ultrst-armada/krnl": "^1.0.31",
       "@ultrst-armada/frnlts": "0.5.28",
-      "@ultrst-armada/kloks": "3.0.32",
+      "@ultrst-armada/kloks": "3.0.34",
       "@ultrst-armada/floks": "2.0.25"
     },
     "ownership": {
