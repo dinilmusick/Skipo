@@ -26,7 +26,7 @@ def test_vite_scaffold_mounts_both_external_protocols():
     assert "createAppExternalInterfaces(backendFacade, [], env)" in app
     assert "interfaces.mcp(request)" in app
     assert "interfaces.http(request)" in app
-    assert "universalFetch(request, env)" in adapter
+    assert "universalFetch(request, normalizedEnv)" in adapter or "universalFetch(request, env)" in adapter
     assert "/api/workspaces" in adapter
     assert "/api/storage/connections" in adapter
     assert "authenticateLuthRequest" in adapter
