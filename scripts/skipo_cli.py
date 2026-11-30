@@ -644,6 +644,11 @@ def main() -> int:
         q.add_argument("items",nargs="+")
         q.add_argument("--plan",action="store_true")
 
+    q = sub.add_parser("install", help="Install canonical Skipo auth and/or workspace modules into an app")
+    q.add_argument("modules", nargs="+", help="Modules (auth, workspace, all) optionally followed by target path")
+    q.add_argument("--plan", action="store_true")
+    q.add_argument("--app-id", default=None)
+
     service_group=sub.add_parser("service", help="Scaffold and manage application-owned Krnl services")
     service_commands=service_group.add_subparsers(dest="service_action",required=True)
     for action in ["create", "new", "functionality", "helper", "bind", "repair", "verify"]:
@@ -708,6 +713,16 @@ def main() -> int:
         return 0 if layer.get("state", layer.get("status")) == "compliant" else 1
     if a.command in {"repair", "fix"}:
         return repair_project(Path(a.target).resolve(), apply=not a.plan)
+    if a.command == "install":
+        from skipo_module_installer import install_modules
+        modules, target = parse_items(a.modules)
+        try:
+            payload = install_modules(target, modules, apply=not a.plan, app_id=a.app_id)
+        except (ValueError, OSError) as exc:
+            print(json.dumps({"ok": False, "operation": "install", "error": str(exc)}, indent=2))
+            return 2
+        print(json.dumps(payload, indent=2))
+        return 0 if payload.get("ok", False) else 1
     if a.command == "add" and a.items[:2] == ["main", "tab"]:
         if len(a.items) not in (3, 4):
             parser.error('use skipo add main tab "Name" [target]')
