@@ -53,7 +53,7 @@ def test_install_auth_and_workspace_plan_and_apply(tmp_path: Path) -> None:
     assert apply_data["modules"] == ["auth", "workspace"]
 
     pkg = json.loads((app_dir / "package.json").read_text(encoding="utf-8"))
-    assert pkg["dependencies"]["@ultrst-armada/floks"] == "2.0.25"
+    assert pkg["dependencies"]["@ultrst-armada/floks"] == "2.0.26"
     assert pkg["dependencies"]["@ultrst-armada/kloks"] == "3.0.35"
 
     for rel in (
