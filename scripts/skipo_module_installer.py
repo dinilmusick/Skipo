@@ -17,11 +17,11 @@ VALID_MODULES = ("auth", "workspace")
 
 MODULE_DEPENDENCIES: dict[str, dict[str, str]] = {
     "auth": {
-        "@ultrst-armada/floks": "2.0.25",
+        "@ultrst-armada/floks": "2.0.26",
         "@ultrst-armada/kloks": "3.0.35",
     },
     "workspace": {
-        "@ultrst-armada/floks": "2.0.25",
+        "@ultrst-armada/floks": "2.0.26",
         "@ultrst-armada/kloks": "3.0.35",
     },
 }
@@ -51,7 +51,6 @@ FRONTEND_MODULE_FILES: dict[str, tuple[str, ...]] = {
 CANONICAL_SHELL_MODULE_FILES: dict[str, tuple[str, ...]] = {
     "auth": (
         "src/backend/adapters/httpsAdapter.ts",
-        "src/frontend/pages/auth/page.tsx",
     ),
     "workspace": (
         "src/backend/adapters/httpsAdapter.ts",
@@ -115,19 +114,55 @@ def _sha256(text: str | None) -> str | None:
     return hashlib.sha256(text.encode("utf-8")).hexdigest() if text is not None else None
 
 
+def canonical_layout(root: Path) -> bool:
+    """True when the app already declares the canonical Skipo shell layout."""
+    descriptor = root / ".skipo" / "pages.json"
+    if not descriptor.is_file():
+        return False
+    try:
+        data = json.loads(descriptor.read_text(encoding="utf-8"))
+    except (OSError, ValueError):
+        return False
+    return isinstance(data, dict) and data.get("layout") == "canonical"
+
+
+def integrated_layout(root: Path) -> bool:
+    """True for adopted consumer apps that still own customized code
+    outside the main-tab boundary (pages.json layout 'integrated')."""
+    descriptor = root / ".skipo" / "pages.json"
+    if not descriptor.is_file():
+        return False
+    try:
+        data = json.loads(descriptor.read_text(encoding="utf-8"))
+    except (OSError, ValueError):
+        return False
+    return isinstance(data, dict) and data.get("layout") == "integrated"
+
+
 def install_modules(
     root: Path,
     modules: list[str],
     apply: bool = True,
     app_id: str | None = None,
+    include_shell: bool | None = None,
 ) -> dict[str, Any]:
-    """Install canonical Skipo auth and/or workspace modules into a target app."""
+    """Install canonical Skipo auth and/or workspace modules into a target app.
+
+    Integrated (non-canonical) consumer apps keep their customized shell
+    pages and adapters: only leaf canonical code assets are imported. Shell
+    module files are written only for canonical-layout apps or when the
+    caller explicitly opts in with include_shell=True."""
     root = Path(root).resolve()
     pkg_path = root / "package.json"
     if not pkg_path.is_file():
         raise ValueError(f"Target directory has no package.json: {root}")
 
     selected = _normalize_modules(modules)
+    if include_shell is None:
+        # Fresh or bare apps have nothing customized to protect; canonical
+        # apps already own the standard shell. Only integrated consumer
+        # apps keep their customized frontend shell assets.
+        include_shell = not integrated_layout(root)
     pkg_raw = pkg_path.read_text(encoding="utf-8")
     pkg = json.loads(pkg_raw)
     pkg_name = str(pkg.get("name") or root.name)
@@ -160,25 +195,27 @@ def install_modules(
             src = src.replace("MyApp", pkg_name).replace("my-app", resolved_app_id)
             desired[rel] = src
 
-        if has_frontend:
+        if has_frontend and include_shell:
             for rel in FRONTEND_MODULE_FILES[mod]:
                 src = (SCAFFOLD / rel).read_text(encoding="utf-8").replace("\r\n", "\n")
                 src = src.replace("MyApp", pkg_name).replace("my-app", resolved_app_id)
                 desired[rel] = src
 
-        if is_canonical_vite:
+        if is_canonical_vite and include_shell:
             for rel in CANONICAL_SHELL_MODULE_FILES[mod]:
                 src = (SCAFFOLD / rel).read_text(encoding="utf-8").replace("\r\n", "\n")
                 src = src.replace("MyApp", pkg_name).replace("my-app", resolved_app_id)
                 desired[rel] = src
 
-        # 3. Registry-generated facade files (src/libraries/skipo/*).
+        # 3. Registry-generated canonical assets. The canonical auth page
+        # (src/frontend/pages/auth/page.tsx) and the skipo library facades
+        # are registry content, not scaffold files, and must be imported
+        # from the same registry the canonical shell reconciles against.
         cap_names = list(REGISTRY_CAPABILITIES[mod])
         for _, spec in resolve_capabilities(cap_names):
             for asset in spec.get("generated", []):
                 rel = asset["path"]
-                if rel.startswith("src/libraries/skipo/"):
-                    desired[rel] = asset["content"].replace("\r\n", "\n")
+                desired[rel] = asset["content"].replace("\r\n", "\n")
 
     # 4. Dependency pinning in package.json.
     deps = dict(pkg.get("dependencies", {}))
@@ -194,19 +231,28 @@ def install_modules(
         desired["package.json"] = json.dumps(pkg, indent=2) + "\n"
 
     actions: list[dict[str, Any]] = []
+    preserved: list[dict[str, Any]] = []
     for rel in sorted(desired):
         target_path = root / rel
         current = target_path.read_text(encoding="utf-8").replace("\r\n", "\n") if target_path.is_file() else None
         after = desired[rel]
         if current == after:
             actions.append({"action": "unchanged", "path": rel})
-        else:
-            actions.append({
-                "action": "create" if current is None else "update",
-                "path": rel,
-                "before_sha256": _sha256(current),
-                "after_sha256": _sha256(after),
-            })
+            continue
+        # Integrated consumer apps own their customized frontend shell. Never
+        # silently overwrite app-customized frontend pages from the repair
+        # path; report them so the migration step stays explicit.
+        if not include_shell and current is not None and rel.startswith("src/frontend/"):
+            preserved.append({"path": rel, "reason": "app-customized frontend asset in an integrated layout"})
+            actions.append({"action": "preserved", "path": rel,
+                            "before_sha256": _sha256(current), "after_sha256": _sha256(after)})
+            continue
+        actions.append({
+            "action": "create" if current is None else "update",
+            "path": rel,
+            "before_sha256": _sha256(current),
+            "after_sha256": _sha256(after),
+        })
 
     if apply:
         for item in actions:
@@ -226,7 +272,7 @@ def install_modules(
                         "providers": spec["providers"],
                     }
                     for rel, content in desired.items():
-                        if rel.startswith("src/libraries/skipo/"):
+                        if rel.startswith(("src/libraries/skipo/", "src/frontend/pages/auth/")):
                             gen[rel] = {
                                 "path": rel,
                                 "owner": "skipo",
@@ -243,7 +289,9 @@ def install_modules(
         "modules": selected,
         "app_id": resolved_app_id,
         "canonical_vite": is_canonical_vite,
+        "include_shell": include_shell,
         "dependencies": dep_updates,
         "actions": actions,
+        "preserved": preserved,
         "applied": apply,
     }
