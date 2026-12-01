@@ -18,11 +18,11 @@ VALID_MODULES = ("auth", "workspace")
 MODULE_DEPENDENCIES: dict[str, dict[str, str]] = {
     "auth": {
         "@ultrst-armada/floks": "2.0.25",
-        "@ultrst-armada/kloks": "3.0.34",
+        "@ultrst-armada/kloks": "3.0.35",
     },
     "workspace": {
         "@ultrst-armada/floks": "2.0.25",
-        "@ultrst-armada/kloks": "3.0.34",
+        "@ultrst-armada/kloks": "3.0.35",
     },
 }
 
