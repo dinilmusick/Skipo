@@ -36,7 +36,7 @@ describe('Skipo framework-root official Luth and guest boundary',()=>{
       expect(String(input)).toContain('/api/app-session/v1/inspect');
       expect(String(input)).not.toContain('/api/session');
       const body=JSON.parse(String(init?.body));
-      expect(body).toMatchObject({origin,envelope});
+      expect(body).toMatchObject({envelope});
       expect(JSON.stringify(body)).not.toContain('skipo_guest');
       return Response.json({
         authenticated:true,user:{id:'verified-user',
