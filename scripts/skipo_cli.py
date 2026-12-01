@@ -610,7 +610,7 @@ def main() -> int:
             return 1
     if sys.argv[1:3] in (["update", "--pages"], ["repair", "shell"]) or (
         sys.argv[1:2] == ["repair"] and
-        sys.argv[2:3] in (["auth"], ["login"], ["workspace"], ["main"])
+        sys.argv[2:3] in (["auth"], ["workspace"], ["main"])
     ):
         from skipo_canonical_shell import UnsafeShellRepair, reconcile_shell
         page_parser = argparse.ArgumentParser(prog="skipo " + " ".join(sys.argv[1:3]))
@@ -624,6 +624,26 @@ def main() -> int:
         except (ValueError, OSError) as exc:
             print(json.dumps({"ok": False, "operation": "canonical-shell", "error": str(exc)}))
             return 1
+    if sys.argv[1:3] in (["repair", "login"], ["repair", "auth-parity"]):
+        # Canonical auth/login parity repair: import the same Kloks/Floks
+        # code assets into any Skipo app without rewriting customized
+        # integrated shell code. Full shell reconstruction stays with
+        # 'skipo repair auth'.
+        page_parser = argparse.ArgumentParser(prog="skipo repair login")
+        page_parser.add_argument("target", nargs="?", type=Path, default=Path.cwd())
+        page_parser.add_argument("--plan", action="store_true")
+        page_parser.add_argument("--app-id", default=None)
+        options = page_parser.parse_args(sys.argv[3:])
+        try:
+            from skipo_auth_parity import repair_auth_parity
+            result = repair_auth_parity(
+                options.target.resolve(), apply=not options.plan, app_id=options.app_id,
+            )
+        except (ValueError, OSError) as exc:
+            print(json.dumps({"ok": False, "operation": "repair-login", "error": str(exc)}))
+            return 1
+        print(json.dumps(result, indent=2))
+        return 0 if result.get("ok", False) else 1
     parser=argparse.ArgumentParser(prog="skipo",description="Skipo deterministic application builder and composition framework.")
     parser.add_argument("--version", action="version", version=VERSION)
     sub=parser.add_subparsers(dest="command",required=True)
