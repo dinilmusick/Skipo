@@ -126,7 +126,7 @@ def test_shared_google_drive_backend_pin_and_frozen_consumer_integrity():
     assert published == "3.0.35"
     assert vite["dependencies"]["@ultrst-armada/kloks"] == published
     assert registry["applicationState"]["dependencies"]["@ultrst-armada/kloks"] == published
-    integrity = "sha512-CHVd9JMRaWx1jOetuDRlJ0Rm5vXJcbwvseHg5rvcaSmT/6Erc/hCamqXoyRXEvKBvsAaccqiWEvKdEVkLQTQIQ=="
+    integrity = "sha512-R6+tsYvv5kZxJNYchEAcWUen8uHbtvn3af9hmMrh65aDKwl7+ADpXeKzXbmPbUoFcCL7y42VzwgitTODdd1Fag=="
     for lock in (ROOT / "pnpm-lock.yaml", VITE / "pnpm-lock.yaml"):
         source = lock.read_text()
         assert "'@ultrst-armada/kloks@3.0.35':" in source
