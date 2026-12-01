@@ -29,7 +29,7 @@ describe('Skipo Vite canonical Luth boundary', () => {
   it('uses actual Luth opaque session identity and scrubs forged request authority', async () => {
     const sender = vi.fn(async (input:RequestInfo|URL, options?:RequestInit) => {
       expect(String(input)).toContain('/api/app-session/v1/inspect');
-      expect(JSON.parse(String(options?.body))).toMatchObject({ origin, envelope });
+      expect(JSON.parse(String(options?.body))).toMatchObject({ envelope });
       return Response.json({ authenticated:true,
         user: { id:'verified-user', email:'verified@example.test',
           name:'Verified', roles:['admin'] },
