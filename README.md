@@ -43,6 +43,8 @@ skipo repair shell . --plan           # enumerate rewrites/retirements first
 skipo repair auth .
 skipo repair workspace .
 skipo repair main .
+skipo repair login .                  # auth/login parity repair, see below
+skipo repair login . --plan
 skipo update --pages . --plan
 skipo add service storage
 skipo add service midi
@@ -59,6 +61,8 @@ skipo test .
 **Canonical application boundary:** All frontend code outside `src/frontend/pages/main/tabs/**` is generated, owned and repaired by Skipo. Application-specific backend capabilities and services are permitted. Canonical backend infrastructure (Luth authentication adapters, workspace/storage service facades, provider-facing routes, shared backend facade and deployment adapters) must conform to Skipo and delegate to Kloks; app-specific service code is preserved. When an existing local backend service duplicates a verified Kloks capability, migrate all callers to the Kloks facade and retire that duplicate only after successful integration tests.
 
 **Page commands are full-stack operations:** `skipo auth .`, `skipo workspaceMenu .`, `skipo add auth .`, `skipo add workspace .`, `skipo add main .`, and `skipo add main tab "Name" .` reconcile the canonical frontend **and** backend adapters, API paths, Luth session validation, Kloks capability facades and deployment scaffolding, not just UI markup. `skipo update --pages .` and `skipo repair shell .` reconcile the complete standard shell. `--plan` lists frontend/backend stack ownership, routes, provider contracts, and changes without writing. Repeating a clean command yields `noop: true`; failures roll back exact files and leave custom tabs and backend services intact.
+
+**Auth/login parity repair:** `skipo repair login .` brings any Skipo app to the standard authentication configuration by importing the same canonical code assets (Kloks application OAuth BFF, Luth session validation, Floks `WorkspaceGate` binding, canonical storage invoke routes and registry facades) that every other Skipo app uses. It never rewrites app-owned main-tab code, and integrated-layout apps keep their customized frontend shell assets; those are reported with the migration step (`skipo repair auth` after moving custom UI into `src/frontend/pages/main/tabs`). Noncanonical Google Drive authorization surfaces (private `/authorize`, `/api/v1` connect maps, app-hosted broker tickets) are flagged with the canonical replacement: the Luth-hosted broker owns Google callback routing, reached through `POST /api/auth/storage/invoke`.
 
 **Migration for Aiko, SRKL, Kone and Kal:** These apps still have custom UI and dependencies outside the tab subtrees. Preserve the functionality by moving app frontend code into main tabs and replacing local provider duplicates with canonical Floks/Kloks interfaces. Then apply the full-stack Skipo repair and independently verify auth callback, sign-out, workspace operations, saved app capabilities, typecheck, tests, and a production build before merging the consumer PRs. Avoid applying a destructive rewrite to consumer main branches before the code is migrated and verified.
 
