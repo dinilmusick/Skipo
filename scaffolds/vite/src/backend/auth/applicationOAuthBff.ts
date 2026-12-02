@@ -1,4 +1,5 @@
 import { createCanonicalApplicationOAuthBff, verifyLuthOAuthAccessToken } from '@ultrst-armada/kloks/backend/auth';
+import appConfig from '../../../config.json' with { type: 'json' };
 import { appId } from '../ecosystem/appIdentity_Pure.js';
 
 export const SKIPO_OAUTH_APP_ID = appId;
@@ -9,17 +10,14 @@ export type SkipoVerifiedApplicationSession = {
   session: { id: string; expiresAt?: string };
 };
 
-function config(request: Request, env: Record<string, unknown>): Record<string, unknown> {
-  // The deployment's APP_URL is immutable authority, never the caller's Host.
-  const origin = env.APP_URL;
-  if (typeof origin !== 'string' || !origin.trim()) throw new Error('APP_URL_REQUIRED');
-  const parsed = new URL(origin);
-  if (parsed.origin !== origin || new URL(request.url).origin !== parsed.origin)
-    throw new Error('APPLICATION_ORIGIN_MISMATCH');
-  return {
-    ...env,
-    APP_URL: parsed.origin,
-  };
+function originValidatedEnv(request: Request, _env: Record<string, unknown>): Record<string, unknown> {
+  const origin = new URL(request.url);
+  const loopback = ['localhost', '127.0.0.1', '[::1]'].includes(origin.hostname);
+  if (origin.protocol !== 'https:' && !(origin.protocol === 'http:' && loopback)) {
+    throw new Error('INVALID_APPLICATION_ORIGIN');
+  }
+  // Luth owns OAuth state and sealed session authority; never pass APP_URL or app DBs.
+  return {};
 }
 
 export async function createSkipoGoogleDriveAuthorizationRequest(
@@ -29,8 +27,9 @@ export async function createSkipoGoogleDriveAuthorizationRequest(
 ): Promise<{ authorizationUrl: string; expiresAt: string; setCookieHeader?: string }> {
   return createCanonicalApplicationOAuthBff(
     request,
-    config(request, env),
+    originValidatedEnv(request, env),
     SKIPO_OAUTH_APP_ID,
+    appConfig,
   ).createGoogleDriveAuthorizationRequest(request, { returnTo });
 }
 
@@ -41,7 +40,7 @@ export async function handleSkipoApplicationOAuth(
   if (!new URL(request.url).pathname.startsWith('/api/auth/oidc/')) return null;
   try {
     return await createCanonicalApplicationOAuthBff(
-      request, config(request, env), SKIPO_OAUTH_APP_ID,
+      request, originValidatedEnv(request, env), SKIPO_OAUTH_APP_ID, appConfig,
     ).handle(request);
   } catch {
     return Response.json({ error: 'CANONICAL_APPLICATION_OAUTH_UNAVAILABLE' }, {
@@ -62,7 +61,7 @@ export async function getSkipoApplicationSession(
   if (!hasAppSession(request)) return null;
   try {
     const value = await createCanonicalApplicationOAuthBff(
-      request, config(request, env), SKIPO_OAUTH_APP_ID,
+      request, originValidatedEnv(request, env), SKIPO_OAUTH_APP_ID, appConfig,
     ).getSession(request);
     if (!value?.authenticated || !value.user?.id || !value.user.email ||
         !value.session?.id) return null;
@@ -89,6 +88,6 @@ export async function getSkipoApplicationPrincipal(
   if (!/^Bearer\s+[A-Za-z0-9._~-]{16,2048}$/i.test(bearer)) return null;
   // Kloks is the sole resource-server token verifier; never accept
   // UserInfo fallback identifiers, app-local role claims or a redirect.
-  return verifyLuthOAuthAccessToken(bearer, upstream);
+  return verifyLuthOAuthAccessToken(bearer, upstream, { skipoConfig: appConfig });
 
 }

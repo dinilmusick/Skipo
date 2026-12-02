@@ -5,7 +5,7 @@ import { appId } from './appIdentity_Pure.js';
 
 export const ecosystem = createEcosystemRuntime({
   appId,
-  authenticate: async request => (await getLuthSession(request))?.user?.id ?? null,
+  authenticate: async (request, env) => (await getLuthSession(request, env))?.user?.id ?? null,
   capabilities: workspaceCapabilities(appId),
   serviceCapabilities: workspaceServiceCapabilities,
 });

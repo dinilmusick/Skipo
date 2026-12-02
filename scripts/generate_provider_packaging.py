@@ -97,6 +97,19 @@ import { Readable } from 'node:stream';
 
 export type FetchHandler = (request: Request, env?: Record<string, unknown>) => Promise<Response>;
 
+export async function writeWebResponse(outgoing: ServerResponse, response: Response): Promise<void> {
+  outgoing.statusCode = response.status;
+  const cookies = typeof response.headers.getSetCookie === 'function' ? response.headers.getSetCookie() : [];
+  const fallbackCookies: string[] = [];
+  response.headers.forEach((value, name) => {
+    if (name.toLowerCase() === 'set-cookie') fallbackCookies.push(value);
+    else outgoing.setHeader(name, value);
+  });
+  const setCookies = cookies.length > 0 ? cookies : fallbackCookies;
+  if (setCookies.length > 0) outgoing.setHeader('set-cookie', setCookies);
+  outgoing.end(Buffer.from(new Uint8Array(await response.arrayBuffer())));
+}
+
 export async function dispatchNodeRequest(
   incoming: IncomingMessage,
   outgoing: ServerResponse,
@@ -123,9 +136,7 @@ export async function dispatchNodeRequest(
 
     const request = new Request(url, init);
     const response = await handler(request, env);
-    outgoing.statusCode = response.status;
-    response.headers.forEach((value, name) => outgoing.setHeader(name, value));
-    outgoing.end(Buffer.from(new Uint8Array(await response.arrayBuffer())));
+    await writeWebResponse(outgoing, response);
   } catch (error) {
     outgoing.statusCode = 500;
     outgoing.setHeader('content-type', 'application/json; charset=utf-8');
@@ -163,6 +174,7 @@ NODE_SOURCE = """import { createServer } from "node:http";
 import { readFile } from "node:fs/promises";
 import { resolve, extname, sep } from "node:path";
 import { fetch } from "../app.js";
+import { writeWebResponse } from "./nodeRequestAdapter.js";
 
 const root = process.cwd();
 const assets = {
@@ -212,8 +224,7 @@ const server = createServer(async (incoming, outgoing) => {
       body,
     });
     const response = await fetch(request, { ...process.env, ASSETS: assets });
-    outgoing.writeHead(response.status, Object.fromEntries(response.headers));
-    outgoing.end(Buffer.from(await response.arrayBuffer()));
+    await writeWebResponse(outgoing, response);
   } catch (error) {
     outgoing.writeHead(500, { "content-type": "text/plain; charset=utf-8" });
     outgoing.end(error instanceof Error ? error.message : "Internal Server Error");

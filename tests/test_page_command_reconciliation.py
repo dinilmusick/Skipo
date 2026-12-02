@@ -2,6 +2,7 @@
 from __future__ import annotations
 
 import json
+import os
 import subprocess
 import sys
 from pathlib import Path
@@ -42,7 +43,8 @@ def test_update_aggressively_replaces_ambiguous_integrated_shell(tmp_path):
     rogue.write_text("const customWorkspaceAuth = true;\n")
     result = invoke("update", "--pages", str(target))
     assert result.returncode == 0, result.stdout + result.stderr
-    assert not rogue.exists()
+    assert rogue.name not in os.listdir(rogue.parent)
+    assert "App.tsx" in os.listdir(rogue.parent)
     assert (target / "src/frontend/App.tsx").is_file()
     assert json.loads((target / ".skipo/pages.json").read_text())["layout"] == "canonical"
     assert not (target / "src/frontend/App.tsx").read_text().count("customWorkspaceAuth")

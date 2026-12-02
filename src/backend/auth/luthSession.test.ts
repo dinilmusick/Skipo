@@ -87,14 +87,16 @@ describe('Skipo framework-root official Luth and guest boundary',()=>{
     expect(sender).not.toHaveBeenCalled();
   });
 
-  it('rejects Host-origin inference, missing deployment config and revoked session',async()=>{
+  it('ignores env.APP_URL while rejecting untrusted origins and revoked sessions',async()=>{
     const req=new Request(origin+'/api/private',{headers:{cookie}});
+    globalThis.fetch=vi.fn(async()=>Response.json({error:'revoked'},{status:401})) as typeof fetch;
     expect(await getLuthSession(req,{})).toBeNull();
     expect(await getLuthSession(req,{APP_URL:'https://other.example'})).toBeNull();
-    const response=await handleRootApplicationOAuth(new Request(
-      origin+'/api/auth/oidc/start'),{});
-    expect(response?.status).toBe(503);
-    globalThis.fetch=vi.fn(async()=>Response.json({error:'revoked'},{status:401})) as typeof fetch;
     expect((await authenticateLuthRequest(req,env)).status).toBe(401);
+    globalThis.fetch=vi.fn(async()=>Response.json({issuer:'https://luth.blueprint-ninjastudios.workers.dev/api/auth'})) as typeof fetch;
+    const okMeta=await handleRootApplicationOAuth(new Request(origin+'/api/auth/oidc/discovery'),{APP_URL:'https://other.example'});
+    expect(okMeta?.status).toBe(200);
+    const insecure=await handleRootApplicationOAuth(new Request('http://evil.example/api/auth/oidc/start'),{});
+    expect(insecure?.status).toBe(503);
   });
 });

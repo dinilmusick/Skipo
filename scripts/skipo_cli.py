@@ -370,7 +370,27 @@ def sync_project(root: Path, install: bool) -> int:
     print(json.dumps(payload, indent=2))
     return 0 if payload.get("ok", False) else 1
 
+def _is_auth_workspace_app(root: Path) -> bool:
+    return (
+        (root / "vite.config.ts").is_file()
+        or (root / "vite.config.js").is_file()
+        or (root / "src" / "backend" / "auth").is_dir()
+        or (root / "src" / "frontend").is_dir()
+    )
+
+
 def update_project(root: Path) -> int:
+    parity_result: dict[str, Any] | None = None
+    if _is_auth_workspace_app(root):
+        from skipo_auth_parity import repair_auth_parity
+        parity_result = repair_auth_parity(root, apply=True)
+        if not parity_result.get("ok", False):
+            print(json.dumps({
+                "ok": False, "operation": "update", "applied": bool(parity_result.get("imported") or parity_result.get("retired")),
+                "error": "Canonical auth/workspace parity repair failed.",
+                "auth_parity": parity_result,
+            }, indent=2))
+            return 1
     architecture = assess_architecture(root)
     if architecture["blocked"]:
         print(json.dumps({"ok": False, "operation": "update", "applied": False,
@@ -394,6 +414,8 @@ def update_project(root: Path) -> int:
                 "errors": plan.get("errors", []), "plan": plan,
             }
             payload["legacy_adoption"] = True
+        if parity_result is not None:
+            payload["auth_parity"] = parity_result
     except (ValueError, OSError) as exc:
         print(json.dumps({"ok": False, "operation": "update", "errors": [str(exc)]}, indent=2))
         return 2
@@ -633,11 +655,13 @@ def main() -> int:
         page_parser.add_argument("target", nargs="?", type=Path, default=Path.cwd())
         page_parser.add_argument("--plan", action="store_true")
         page_parser.add_argument("--app-id", default=None)
+        page_parser.add_argument("--sync-lockfile", action="store_true")
         options = page_parser.parse_args(sys.argv[3:])
         try:
             from skipo_auth_parity import repair_auth_parity
             result = repair_auth_parity(
-                options.target.resolve(), apply=not options.plan, app_id=options.app_id,
+                options.target.resolve(), apply=not options.plan,
+                app_id=options.app_id, sync_lockfile=options.sync_lockfile,
             )
         except (ValueError, OSError) as exc:
             print(json.dumps({"ok": False, "operation": "repair-login", "error": str(exc)}))

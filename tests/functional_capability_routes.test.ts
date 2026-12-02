@@ -186,6 +186,13 @@ describe('Google Drive OAuth boundary over the actual Vite ingress', () => {
     expect(payload).toEqual({ success: true, authorizationUrl: handoff, expiresAt });
     expect(connectSpy).toHaveBeenCalledTimes(1);
     expect(execute).not.toHaveBeenCalled();
+    const mismatchAppUrlResponse = await fetchHandler(new Request('http://localhost:3000/api/auth/storage/invoke', {
+      method: 'POST', headers: { cookie: sessionCookie, 'content-type': 'application/json' },
+      body: JSON.stringify({ operation: 'createGoogleDriveAuthorizationRequest', input: {
+        userId: 'attacker', returnTo: 'http://localhost:3000/',
+      } }),
+    }), { APP_URL: 'https://other-purpose.example.test' });
+    expect(mismatchAppUrlResponse.status).toBe(200);
   });
 
   it('denies an application-local callback with provider authorization code', async () => {

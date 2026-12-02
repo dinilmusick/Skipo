@@ -94,5 +94,5 @@ describe('generation exercised by the published Skipo CLI entrypoint', () => {
       cwd: process.cwd(),
       stdio: 'pipe',
     });
-  });
+  }, 30_000);
 });

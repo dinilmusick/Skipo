@@ -68,13 +68,20 @@ describe('Skipo Vite canonical Luth boundary', () => {
     expect(sender).toHaveBeenCalledTimes(1);
   });
 
-  it('never trusts another origin or request-derived APP_URL for OAuth',async()=>{
+  it('ignores env.APP_URL for auth while rejecting untrusted request origins',async()=>{
+    globalThis.fetch=vi.fn(async(input:RequestInfo|URL)=>{
+      const u=String(input);
+      if(u.includes('/openid-configuration')) return Response.json({issuer:'https://luth.blueprint-ninjastudios.workers.dev/api/auth'});
+      return Response.json({authenticated:true,user:{id:'verified-user',email:'verified@example.test'},session:{id:'live-luth-session',expiresAt:new Date(Date.now()+3600_000).toISOString()}});
+    }) as typeof fetch;
     const request=new Request(origin+'/api/auth/oidc/discovery');
     const noBinding=await handleSkipoApplicationOAuth(request,{});
-    expect(noBinding?.status).toBe(503);
+    expect(noBinding?.status).toBe(200);
     const foreign=await handleSkipoApplicationOAuth(request,{APP_URL:'https://other.example.test'});
-    expect(foreign?.status).toBe(503);
-    expect(await getLuthSession(new Request(origin+'/api/workspaces',{headers:{cookie}}),{})).toBeNull();
+    expect(foreign?.status).toBe(200);
+    expect((await getLuthSession(new Request(origin+'/api/workspaces',{headers:{cookie}}),{APP_URL:'https://other.example.test'}))?.session.id).toBe('live-luth-session');
+    const insecure=await handleSkipoApplicationOAuth(new Request('http://evil.example/api/auth/oidc/discovery'),{});
+    expect(insecure?.status).toBe(503);
   });
 
   it('does not authenticate static assets or public health requests', async () => {
