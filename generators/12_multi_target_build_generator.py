@@ -81,11 +81,15 @@ export async function adaptNodeRequest(
   const webRes = await fetchHandler(webReq, env || process.env);
 
   res.statusCode = webRes.status;
+  const cookies = typeof webRes.headers.getSetCookie === 'function' ? webRes.headers.getSetCookie() : [];
+  const fallbackCookies: string[] = [];
   webRes.headers.forEach((val: string, key: string) => {
-    res.setHeader(key, val);
+    if (key.toLowerCase() === 'set-cookie') fallbackCookies.push(val);
+    else res.setHeader(key, val);
   });
-  const text = await webRes.text();
-  res.end(text);
+  const setCookies = cookies.length > 0 ? cookies : fallbackCookies;
+  if (setCookies.length > 0) res.setHeader('set-cookie', setCookies);
+  res.end(Buffer.from(new Uint8Array(await webRes.arrayBuffer())));
 }
 """
     files.append(GeneratedFile(

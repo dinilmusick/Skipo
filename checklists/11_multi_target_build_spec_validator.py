@@ -193,8 +193,11 @@ def validate_multi_target_build_spec(root_dir: Path) -> ChecklistResult:
     # 2.2 Zero-Drift Universal Database Client Check (Law L23)
     core_services_dir = backend_dir / "services" / "core"
     unified_db_file = core_services_dir / "unifiedDb.ts"
-    all_ts_files = list(backend_dir.rglob("*.ts"))
-    uses_db = any("neon" in read_text_safe(f) or "queryUnifiedDb" in read_text_safe(f) for f in all_ts_files if f.is_file())
+    all_ts_files = [
+        f for f in backend_dir.rglob("*.ts")
+        if f.is_file() and "ecosystem/generated" not in f.as_posix()
+    ]
+    uses_db = any("neon" in read_text_safe(f) or "queryUnifiedDb" in read_text_safe(f) for f in all_ts_files)
     if uses_db and not unified_db_file.exists():
         violations.append(Violation(
             rule_id="missing-unified-db-core",
@@ -340,13 +343,24 @@ def validate_multi_target_build_spec(root_dir: Path) -> ChecklistResult:
             ))
         else:
             is_vite_project = (root_dir / "vite.config.ts").exists() or (root_dir / "vite.config.js").exists()
-            if is_vite_project and 'directory = "dist/client"' in w_text:
+            expected_outdir = "dist"
+            if manifest_fullstack.is_file():
+                try:
+                    fs_data = json.loads(read_text_safe(manifest_fullstack))
+                    client_outdir = (fs_data.get("client") or {}).get("outdir")
+                    if isinstance(client_outdir, str) and client_outdir.strip():
+                        expected_outdir = client_outdir.strip().lstrip("./")
+                except Exception:
+                    pass
+            dir_match = re.search(r'^\s*directory\s*=\s*"([^"]+)"', w_text, re.MULTILINE)
+            wrangler_dir = dir_match.group(1).strip().lstrip("./") if dir_match else ""
+            if is_vite_project and wrangler_dir and wrangler_dir != expected_outdir:
                 violations.append(Violation(
                     rule_id="wrangler-assets-directory-mismatch",
                     severity="error",
-                    message="wrangler.toml specifies directory = 'dist/client' for a Vite app, but Vite outputs to 'dist'. This causes Cloudflare to fail serving frontend assets.",
+                    message=f"wrangler.toml specifies directory = '{dir_match.group(1)}' for a Vite app, but configured client output is '{expected_outdir}'.",
                     file_path="wrangler.toml",
-                    suggestion="Change [assets] directory to 'dist' (or './dist') in wrangler.toml."
+                    suggestion=f"Change [assets] directory to '{expected_outdir}' in wrangler.toml."
                 ))
 
             # Check 6.0a: Mandatory run_worker_first = true (Law L24: Prevents API routing 404 bypass)
@@ -368,8 +382,11 @@ def validate_multi_target_build_spec(root_dir: Path) -> ChecklistResult:
                 ))
 
     # 6.1 Single Universal Build Pipeline Script Check (Law L22)
+    skipo_build_mjs = root_dir / "scripts" / "skipo-build.mjs"
     skipo_build_file = root_dir / "scripts" / "skipo-build.cjs"
-    if skipo_build_file.exists():
+    if skipo_build_mjs.is_file():
+        files_scanned += 1
+    elif skipo_build_file.exists():
         files_scanned += 1
         build_text = read_text_safe(skipo_build_file)
         has_adapter = "httpsAdapter" in build_text or "universalEntry" in build_text
@@ -455,8 +472,21 @@ def validate_multi_target_build_spec(root_dir: Path) -> ChecklistResult:
         try:
             v_data = json.loads(read_text_safe(vercel_file))
             rewrites = v_data.get("rewrites", [])
-            has_api_rewrite = any("/api" in r.get("source", "") for r in rewrites)
-            if not has_api_rewrite and is_vite:
+            has_index_catchall = any(
+                isinstance(r, dict) and r.get("destination") == "/index.html" and r.get("source") in {"/(.*)", "/:path*"}
+                for r in rewrites
+            )
+            if has_index_catchall:
+                violations.append(Violation(
+                    rule_id="vercel-index-html-rewrite-forbidden",
+                    severity="error",
+                    message="vercel.json rewrites catch-all routes to '/index.html', breaking API/OAuth routing (Law L24).",
+                    file_path="vercel.json",
+                    suggestion="Remove catch-all '/index.html' rewrites and let cleanUrls / filesystem API functions route requests."
+                ))
+            has_vercel_catchall = (root_dir / "src" / "providers" / "vercel.ts").is_file() or (root_dir / "api" / "[...path].js").is_file()
+            has_api_rewrite = any("/api" in r.get("source", "") for r in rewrites if isinstance(r, dict))
+            if not has_api_rewrite and not has_vercel_catchall and is_vite:
                 violations.append(Violation(
                     rule_id="vercel-missing-api-rewrite",
                     severity="warning",

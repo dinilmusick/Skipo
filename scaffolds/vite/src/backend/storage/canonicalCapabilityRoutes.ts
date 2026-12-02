@@ -65,21 +65,19 @@ export async function createWorkspace(userId: string, workspace: unknown, env?: 
   if (CLOUD_PROVIDERS.has(provider) && !connectionId) throw new Error('An owned provider connection is required.');
   const root = String(input.googleRootFolderId || storage.googleRootFolderId || '').trim();
   if (provider === 'google_drive' && !root) throw new Error('A workspace-specific Google Drive folder is required.');
-  function optionalText(value: unknown, limit = 1024): string | undefined {
-    return typeof value === 'string' && value.trim() && value.length <= limit
-      ? value.trim() : undefined;
-  }
+  const optional = (value: unknown, limit = 1024): string | undefined =>
+    typeof value === 'string' && value.trim() && value.length <= limit ? value.trim() : undefined;
   const publicFields: Record<string, unknown> = {};
-  for (const key of ['description', 'localFolderName', 'localFolderKey',
-    'b2BucketName', 'googleEmail', 'googleRootFolderName'] as const) {
-    const value = optionalText(input[key] ?? storage[key]);
-    if (value) publicFields[key] = value;
-  }
   const publicStorage: Record<string, unknown> = { provider };
-  for (const key of ['localFolderName', 'localFolderKey',
-    'b2BucketName', 'googleEmail', 'googleRootFolderName'] as const) {
-    if (publicFields[key]) publicStorage[key] = publicFields[key];
+  for (const key of ['localFolderName', 'localFolderKey', 'b2BucketName', 'googleEmail', 'googleRootFolderName'] as const) {
+    const value = optional(input[key] ?? storage[key]);
+    if (value) {
+      publicFields[key] = value;
+      publicStorage[key] = value;
+    }
   }
+  const description = optional(input.description ?? storage.description);
+  if (description) publicFields.description = description;
   if (connectionId) publicStorage.connectionId = connectionId;
   if (provider === 'google_drive') {
     publicStorage.googleRootFolderId = root;
@@ -157,18 +155,17 @@ async function scopedFileInput(
 
 /** The broker is system-owned. Neither Google SDKs nor code/token exchange run in an app. */
 export async function startGoogleDriveAuthorization(
-  userId: string, returnTo: string, env?: Record<string, unknown>,
+  userId: string, returnTo: string, env?: Record<string, unknown>, requestOrigin?: string,
 ): Promise<BrokerResult> {
   if (!userId) throw new Error('Verified Luth identity required.');
   const broker = getCanonicalStorageBroker(env);
   if (!broker) throw new Error('CANONICAL_GOOGLE_DRIVE_BROKER_UNAVAILABLE');
-  const appUrl = String(env?.APP_URL || '');
-  if (!appUrl) throw new Error('APP_URL is required for the authenticated client redirect.');
-  const appOrigin = new URL(appUrl).origin;
   const destination = new URL(returnTo);
-  if (destination.origin !== appOrigin || destination.username || destination.password ||
-      destination.hash || !['https:', 'http:'].includes(destination.protocol) ||
-      (destination.protocol === 'http:' && !['localhost', '127.0.0.1', '[::1]'].includes(destination.hostname))) {
+  const loopbackDestination = ['localhost', '127.0.0.1', '[::1]'].includes(destination.hostname);
+  if ((requestOrigin && destination.origin !== new URL(requestOrigin).origin) ||
+      destination.username || destination.password || destination.hash ||
+      !['https:', 'http:'].includes(destination.protocol) ||
+      (destination.protocol === 'http:' && !loopbackDestination)) {
     throw new Error('OAuth return URI must belong to the authenticated application.');
   }
   const result = await broker.requestAuthorization({
@@ -177,7 +174,7 @@ export async function startGoogleDriveAuthorization(
   const url = new URL(result.authorizationUrl);
   const loopback = ['localhost', '127.0.0.1', '[::1]'].includes(url.hostname);
   if ((url.protocol !== 'https:' && !(url.protocol === 'http:' && loopback)) ||
-      (url.pathname !== '/api/workspaces/storage/google/start' && url.pathname !== '/api/storage/connections/google/start')) {
+      url.pathname !== '/api/storage/connections/google/start') {
     throw new Error('Canonical broker returned an invalid authorization handoff.');
   }
   return { authorizationUrl: url.toString() };

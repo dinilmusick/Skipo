@@ -2,7 +2,6 @@
 """Deterministic Skipo module installer for canonical auth and workspace modules."""
 from __future__ import annotations
 
-import hashlib
 import json
 import os
 import re
@@ -10,19 +9,40 @@ import tempfile
 from pathlib import Path
 from typing import Any
 
+from skipo_parity_assets import (
+    ensure_config_and_tsconfig,
+    ensure_project_manifest,
+    reconcile_runtime_configs,
+    sha256_text as _sha256,
+)
+from skipo_parity_legacy import reconcile_adapter_markers, retire_legacy_artifacts
+
 ROOT = Path(__file__).resolve().parents[1]
 SCAFFOLD = ROOT / "scaffolds" / "vite"
+VERSION = json.loads((ROOT / "package.json").read_text(encoding="utf-8"))["version"]
 
 VALID_MODULES = ("auth", "workspace")
 
+
+def _canonical_pins() -> dict[str, str]:
+    deps = json.loads((SCAFFOLD / "package.json").read_text(encoding="utf-8")).get("dependencies", {})
+    return {
+        "@dinilmusick/gutts": str(deps.get("@dinilmusick/gutts", "2.2.6")),
+        "@ultrst-armada/floks": str(deps.get("@ultrst-armada/floks", "2.0.27")),
+        "@ultrst-armada/kloks": str(deps.get("@ultrst-armada/kloks", "3.0.36")),
+    }
+
+
+_PINS = _canonical_pins()
 MODULE_DEPENDENCIES: dict[str, dict[str, str]] = {
     "auth": {
-        "@ultrst-armada/floks": "2.0.26",
-        "@ultrst-armada/kloks": "3.0.35",
+        "@dinilmusick/gutts": _PINS["@dinilmusick/gutts"],
+        "@ultrst-armada/floks": _PINS["@ultrst-armada/floks"],
+        "@ultrst-armada/kloks": _PINS["@ultrst-armada/kloks"],
     },
     "workspace": {
-        "@ultrst-armada/floks": "2.0.26",
-        "@ultrst-armada/kloks": "3.0.35",
+        "@ultrst-armada/floks": _PINS["@ultrst-armada/floks"],
+        "@ultrst-armada/kloks": _PINS["@ultrst-armada/kloks"],
     },
 }
 
@@ -38,8 +58,10 @@ CORE_MODULE_FILES: dict[str, tuple[str, ...]] = {
     ),
 }
 
+# Leaf Floks gate/page bridges stay canonical even in integrated v1 layouts.
 FRONTEND_MODULE_FILES: dict[str, tuple[str, ...]] = {
     "auth": (
+        "src/frontend/components/gates/LoginGate.tsx",
         "src/frontend/components/skipo/pages/auth.tsx",
     ),
     "workspace": (
@@ -49,13 +71,8 @@ FRONTEND_MODULE_FILES: dict[str, tuple[str, ...]] = {
 }
 
 CANONICAL_SHELL_MODULE_FILES: dict[str, tuple[str, ...]] = {
-    "auth": (
-        "src/backend/adapters/httpsAdapter.ts",
-    ),
-    "workspace": (
-        "src/backend/adapters/httpsAdapter.ts",
-        "src/frontend/pages/menus/workspaces/page.tsx",
-    ),
+    "auth": ("src/backend/adapters/httpsAdapter.ts",),
+    "workspace": ("src/backend/adapters/httpsAdapter.ts", "src/frontend/pages/menus/workspaces/page.tsx"),
 }
 
 REGISTRY_CAPABILITIES: dict[str, tuple[str, ...]] = {
@@ -100,22 +117,11 @@ def _normalize_modules(modules: list[str]) -> list[str]:
         elif key in VALID_MODULES:
             expanded.append(key)
         else:
-            raise ValueError(
-                f"Unknown module '{item}'. Supported modules: {', '.join(VALID_MODULES)}, all."
-            )
-    deduped: list[str] = []
-    for mod in expanded:
-        if mod not in deduped:
-            deduped.append(mod)
-    return deduped
-
-
-def _sha256(text: str | None) -> str | None:
-    return hashlib.sha256(text.encode("utf-8")).hexdigest() if text is not None else None
+            raise ValueError(f"Unknown module '{item}'. Supported modules: {', '.join(VALID_MODULES)}, all.")
+    return list(dict.fromkeys(expanded))
 
 
 def canonical_layout(root: Path) -> bool:
-    """True when the app already declares the canonical Skipo shell layout."""
     descriptor = root / ".skipo" / "pages.json"
     if not descriptor.is_file():
         return False
@@ -127,8 +133,6 @@ def canonical_layout(root: Path) -> bool:
 
 
 def integrated_layout(root: Path) -> bool:
-    """True for adopted consumer apps that still own customized code
-    outside the main-tab boundary (pages.json layout 'integrated')."""
     descriptor = root / ".skipo" / "pages.json"
     if not descriptor.is_file():
         return False
@@ -145,13 +149,9 @@ def install_modules(
     apply: bool = True,
     app_id: str | None = None,
     include_shell: bool | None = None,
+    reconcile_project: bool = False,
 ) -> dict[str, Any]:
-    """Install canonical Skipo auth and/or workspace modules into a target app.
-
-    Integrated (non-canonical) consumer apps keep their customized shell
-    pages and adapters: only leaf canonical code assets are imported. Shell
-    module files are written only for canonical-layout apps or when the
-    caller explicitly opts in with include_shell=True."""
+    """Install canonical Skipo auth and/or workspace modules into a target app."""
     root = Path(root).resolve()
     pkg_path = root / "package.json"
     if not pkg_path.is_file():
@@ -159,65 +159,51 @@ def install_modules(
 
     selected = _normalize_modules(modules)
     if include_shell is None:
-        # Fresh or bare apps have nothing customized to protect; canonical
-        # apps already own the standard shell. Only integrated consumer
-        # apps keep their customized frontend shell assets.
         include_shell = not integrated_layout(root)
-    pkg_raw = pkg_path.read_text(encoding="utf-8")
-    pkg = json.loads(pkg_raw)
+    pkg = json.loads(pkg_path.read_text(encoding="utf-8"))
     pkg_name = str(pkg.get("name") or root.name)
     resolved_app_id = _derive_app_id(pkg_name, app_id)
-
     is_canonical_vite = (root / "vite.config.ts").is_file() and (root / ".skipo" / "pages.json").is_file()
     has_frontend = (root / "src" / "frontend").is_dir()
 
     from skipo_capabilities import (
-        capability_state,
-        generated_entries,
-        resolve_capabilities,
-        write_capability_state,
-        write_generated_entries,
+        capability_state, generated_entries, resolve_capabilities,
+        write_capability_state, write_generated_entries,
     )
 
     desired: dict[str, str] = {}
-
-    # 1. Identity module: preserve if already customized, otherwise seed from scaffold.
     identity_rel = "src/backend/ecosystem/appIdentity_Pure.ts"
-    identity_target = root / identity_rel
-    if not identity_target.exists():
-        identity_src = (SCAFFOLD / identity_rel).read_text(encoding="utf-8").replace("\r\n", "\n")
-        desired[identity_rel] = identity_src.replace("'my-app'", f"'{resolved_app_id}'")
+    if not (root / identity_rel).exists():
+        desired[identity_rel] = (
+            (SCAFFOLD / identity_rel).read_text(encoding="utf-8").replace("\r\n", "\n")
+            .replace("'my-app'", f"'{resolved_app_id}'")
+        )
 
-    # 2. Core backend & client modules for each selected module.
     for mod in selected:
         for rel in CORE_MODULE_FILES[mod]:
             src = (SCAFFOLD / rel).read_text(encoding="utf-8").replace("\r\n", "\n")
-            src = src.replace("MyApp", pkg_name).replace("my-app", resolved_app_id)
-            desired[rel] = src
-
-        if has_frontend and include_shell:
+            desired[rel] = src.replace("MyApp", pkg_name).replace("my-app", resolved_app_id)
+        if has_frontend:
             for rel in FRONTEND_MODULE_FILES[mod]:
                 src = (SCAFFOLD / rel).read_text(encoding="utf-8").replace("\r\n", "\n")
-                src = src.replace("MyApp", pkg_name).replace("my-app", resolved_app_id)
-                desired[rel] = src
-
+                desired[rel] = src.replace("MyApp", pkg_name).replace("my-app", resolved_app_id)
         if is_canonical_vite and include_shell:
             for rel in CANONICAL_SHELL_MODULE_FILES[mod]:
                 src = (SCAFFOLD / rel).read_text(encoding="utf-8").replace("\r\n", "\n")
-                src = src.replace("MyApp", pkg_name).replace("my-app", resolved_app_id)
-                desired[rel] = src
-
-        # 3. Registry-generated canonical assets. The canonical auth page
-        # (src/frontend/pages/auth/page.tsx) and the skipo library facades
-        # are registry content, not scaffold files, and must be imported
-        # from the same registry the canonical shell reconciles against.
-        cap_names = list(REGISTRY_CAPABILITIES[mod])
-        for _, spec in resolve_capabilities(cap_names):
+                desired[rel] = src.replace("MyApp", pkg_name).replace("my-app", resolved_app_id)
+        for _, spec in resolve_capabilities(list(REGISTRY_CAPABILITIES[mod])):
             for asset in spec.get("generated", []):
-                rel = asset["path"]
-                desired[rel] = asset["content"].replace("\r\n", "\n")
+                desired[asset["path"]] = asset["content"].replace("\r\n", "\n")
 
-    # 4. Dependency pinning in package.json.
+    desired.update(ensure_config_and_tsconfig(root, apply=False))
+    if not include_shell:
+        desired.update(reconcile_adapter_markers(root, SCAFFOLD, apply=False))
+    desired.update(reconcile_runtime_configs(root, SCAFFOLD, apply=False))
+    if reconcile_project:
+        desired.update(ensure_project_manifest(root, VERSION, apply=False))
+
+    retire_actions, blocking_conflicts, dep_removals = retire_legacy_artifacts(root, apply=False, virtual_files=desired)
+
     deps = dict(pkg.get("dependencies", {}))
     dep_updates: list[dict[str, Any]] = []
     for mod in selected:
@@ -225,13 +211,19 @@ def install_modules(
             if deps.get(package) != version:
                 dep_updates.append({"package": package, "from": deps.get(package), "to": version})
                 deps[package] = version
-
-    if dep_updates:
+    for removal in dep_removals:
+        deps.pop(removal["package"], None)
+    if dep_updates or dep_removals:
         pkg["dependencies"] = deps
+        for section in ("devDependencies",):
+            if isinstance(pkg.get(section), dict):
+                for removal in dep_removals:
+                    pkg[section].pop(removal["package"], None)
         desired["package.json"] = json.dumps(pkg, indent=2) + "\n"
 
     actions: list[dict[str, Any]] = []
     preserved: list[dict[str, Any]] = []
+    preserved_integrated = {"src/frontend/pages/menus/workspaces/page.tsx"}
     for rel in sorted(desired):
         target_path = root / rel
         current = target_path.read_text(encoding="utf-8").replace("\r\n", "\n") if target_path.is_file() else None
@@ -239,59 +231,45 @@ def install_modules(
         if current == after:
             actions.append({"action": "unchanged", "path": rel})
             continue
-        # Integrated consumer apps own their customized frontend shell. Never
-        # silently overwrite app-customized frontend pages from the repair
-        # path; report them so the migration step stays explicit.
-        if not include_shell and current is not None and rel.startswith("src/frontend/"):
-            preserved.append({"path": rel, "reason": "app-customized frontend asset in an integrated layout"})
-            actions.append({"action": "preserved", "path": rel,
-                            "before_sha256": _sha256(current), "after_sha256": _sha256(after)})
+        if not include_shell and current is not None and rel in preserved_integrated:
+            preserved.append({"path": rel, "reason": "app-customized frontend shell in an integrated layout"})
+            actions.append({"action": "preserved", "path": rel, "before_sha256": _sha256(current), "after_sha256": _sha256(after)})
             continue
-        actions.append({
-            "action": "create" if current is None else "update",
-            "path": rel,
-            "before_sha256": _sha256(current),
-            "after_sha256": _sha256(after),
-        })
+        actions.append({"action": "create" if current is None else "update", "path": rel,
+                        "before_sha256": _sha256(current), "after_sha256": _sha256(after)})
 
     if apply:
+        if reconcile_project:
+            ensure_project_manifest(root, VERSION, apply=True)
         for item in actions:
             if item["action"] in {"create", "update"}:
-                rel = item["path"]
-                _atomic_write(root / rel, desired[rel])
-
+                _atomic_write(root / item["path"], desired[item["path"]])
+        retire_legacy_artifacts(root, apply=True, virtual_files=desired)
         if (root / ".skipo").is_dir():
             state = capability_state(root)
             gen = generated_entries(state)
             installed = dict(state.get("installed", {}))
             for mod in selected:
                 for cap_name, spec in resolve_capabilities(list(REGISTRY_CAPABILITIES[mod])):
-                    installed[cap_name] = {
-                        "kind": spec["kind"],
-                        "description": spec["description"],
-                        "providers": spec["providers"],
-                    }
+                    installed[cap_name] = {"kind": spec["kind"], "description": spec["description"], "providers": spec["providers"]}
                     for rel, content in desired.items():
                         if rel.startswith(("src/libraries/skipo/", "src/frontend/pages/auth/")):
-                            gen[rel] = {
-                                "path": rel,
-                                "owner": "skipo",
-                                "capability": cap_name,
-                                "checksum": _sha256(content),
-                            }
+                            gen[rel] = {"path": rel, "owner": "skipo", "capability": cap_name, "checksum": _sha256(content)}
             state["installed"] = installed
             write_generated_entries(state, gen)
             write_capability_state(root, state)
+            dep_state_path = root / ".skipo" / "dependencies.json"
+            dep_state = json.loads(dep_state_path.read_text(encoding="utf-8")) if dep_state_path.is_file() else {}
+            if isinstance(dep_state, dict):
+                for item in dep_updates:
+                    dep_state[item["package"]] = item["to"]
+                for removal in dep_removals:
+                    dep_state.pop(removal["package"], None)
+                _atomic_write(dep_state_path, json.dumps(dep_state, indent=2) + "\n")
 
     return {
-        "ok": True,
-        "operation": "install",
-        "modules": selected,
-        "app_id": resolved_app_id,
-        "canonical_vite": is_canonical_vite,
-        "include_shell": include_shell,
-        "dependencies": dep_updates,
-        "actions": actions,
-        "preserved": preserved,
-        "applied": apply,
+        "ok": not blocking_conflicts, "operation": "install", "modules": selected, "app_id": resolved_app_id,
+        "canonical_vite": is_canonical_vite, "include_shell": include_shell,
+        "dependencies": dep_updates + dep_removals, "actions": actions + retire_actions,
+        "preserved": preserved, "conflicts": blocking_conflicts, "applied": apply,
     }

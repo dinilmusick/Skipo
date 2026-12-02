@@ -3,6 +3,7 @@ import { createServer } from "node:http";
 import { readFile } from "node:fs/promises";
 import { resolve, extname, sep } from "node:path";
 import { fetchHandler } from "../backend/adapters/httpsAdapter.js";
+import { writeWebResponse } from "./nodeRequestAdapter.js";
 
 const root = process.cwd();
 const assets = {
@@ -52,8 +53,7 @@ const server = createServer(async (incoming, outgoing) => {
       body,
     });
     const response = await fetchHandler(request, { ...process.env, ASSETS: assets });
-    outgoing.writeHead(response.status, Object.fromEntries(response.headers));
-    outgoing.end(Buffer.from(await response.arrayBuffer()));
+    await writeWebResponse(outgoing, response);
   } catch (error) {
     outgoing.writeHead(500, { "content-type": "text/plain; charset=utf-8" });
     outgoing.end(error instanceof Error ? error.message : "Internal Server Error");

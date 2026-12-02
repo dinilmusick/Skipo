@@ -1,3 +1,4 @@
+// skipo:begin auth-imports
 import { ecosystem } from '../ecosystem/AppEcosystem_Impure.js';
 import { handleUiSessionRequest } from '@ultrst-armada/kloks/backend/ui-session';
 import { normalizeSystemEnvironment } from '@ultrst-armada/kloks/backend/resolver';
@@ -8,10 +9,13 @@ import {
 import { appId } from '../ecosystem/appIdentity_Pure.js';
 import { authenticateLuthRequest } from '../auth/luthSession.js';
 import { fetch as universalFetch } from '../../app.js';
+// skipo:end auth-imports
+// skipo:begin workspace-imports
 import {
   listWorkspaces, createWorkspace, deleteWorkspace, invokeStorage,
 } from '../storage/canonicalCapabilityRoutes.js';
 import { decodeStorageRequest, encodeStorageResponse } from '../storage/storageHttpCodec.js';
+// skipo:end workspace-imports
 
 export interface Env {
   ASSETS?: { fetch: (request: Request) => Promise<Response> };
@@ -28,6 +32,7 @@ const json = (value: unknown, status = 200, extraHeaders: Record<string, string>
 });
 
 export async function fetchHandler(request: Request, env: Env = {}): Promise<Response> {
+  // skipo:begin auth-routes
   const normalizedEnv = normalizeSystemEnvironment(env, {}, request.url) as Env;
   const oauth = await handleSkipoApplicationOAuth(request, normalizedEnv);
   if (oauth) return oauth;
@@ -56,8 +61,10 @@ export async function fetchHandler(request: Request, env: Env = {}): Promise<Res
   const uiSession = await handleUiSessionRequest(request, { appId, principalId: userId || '', env: normalizedEnv });
   if (uiSession) return uiSession;
   if (!userId) return json({ success: false, error: 'Verified Luth identity required.' }, 401);
+  // skipo:end auth-routes
 
   try {
+    // skipo:begin workspace-routes
     if (path === '/api/workspaces' || path === '/api/workspace') {
       if (request.method === 'GET') return json(await listWorkspaces(userId, normalizedEnv));
       if (request.method === 'POST') return json(await createWorkspace(userId, await request.json(), normalizedEnv), 201);
@@ -107,6 +114,7 @@ export async function fetchHandler(request: Request, env: Env = {}): Promise<Res
       const result = await invokeStorage(userId, operation, decodeStorageRequest(operation, body.input), normalizedEnv);
       return json(encodeStorageResponse(operation, result));
     }
+    // skipo:end workspace-routes
   } catch (cause) {
     return json({ success: false, error: cause instanceof Error ? cause.message : 'Canonical service failed.' }, 400);
   }

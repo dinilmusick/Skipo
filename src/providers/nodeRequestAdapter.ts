@@ -4,6 +4,20 @@ import { Readable } from 'node:stream';
 
 export type FetchHandler = (request: Request, env?: Record<string, unknown>) => Promise<Response>;
 
+export async function writeWebResponse(outgoing: ServerResponse, response: Response): Promise<void> {
+  outgoing.statusCode = response.status;
+  const cookies = typeof response.headers.getSetCookie === 'function' ? response.headers.getSetCookie() : [];
+  const fallbackCookies: string[] = [];
+  response.headers.forEach((value, name) => {
+    if (name.toLowerCase() === 'set-cookie') fallbackCookies.push(value);
+    else outgoing.setHeader(name, value);
+  });
+  const setCookies = cookies.length > 0 ? cookies : fallbackCookies;
+  if (setCookies.length > 0) outgoing.setHeader('set-cookie', setCookies);
+  const bytes = new Uint8Array(await response.arrayBuffer());
+  outgoing.end(Buffer.from(bytes));
+}
+
 export async function dispatchNodeRequest(
   incoming: IncomingMessage,
   outgoing: ServerResponse,
@@ -30,10 +44,7 @@ export async function dispatchNodeRequest(
 
     const request = new Request(url, init);
     const response = await handler(request, env);
-    outgoing.statusCode = response.status;
-    response.headers.forEach((value, name) => outgoing.setHeader(name, value));
-    const bytes = new Uint8Array(await response.arrayBuffer());
-    outgoing.end(Buffer.from(bytes));
+    await writeWebResponse(outgoing, response);
   } catch (error) {
     outgoing.statusCode = 500;
     outgoing.setHeader('content-type', 'application/json; charset=utf-8');

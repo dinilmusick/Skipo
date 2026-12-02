@@ -21,8 +21,10 @@ TABS = ("src", "frontend", "pages", "main", "tabs")
 MANAGED_ROOTS = ("src/frontend", "src/libraries/client", "src/config", "src/providers")
 CANONICAL_BACKEND = (
     "src/app.ts",
+    "src/backend/auth/applicationOAuthBff.ts",
     "src/backend/auth/luthSession.ts",
     "src/backend/storage/canonicalCapabilityRoutes.ts",
+    "src/backend/storage/storageHttpCodec.ts",
     "src/backend/adapters/httpsAdapter.ts",
     "src/backend/BackendFacade.ts",
     "src/backend/BackendFacadeTypes.ts",
@@ -40,17 +42,21 @@ CANONICAL_BACKEND = (
 )
 FULL_STACK = {
     "auth": {
-        "frontend": ("src/frontend/App.tsx", "src/frontend/components/skipo/pages/auth.tsx",
+        "frontend": ("src/frontend/App.tsx", "src/frontend/components/gates/LoginGate.tsx",
+                     "src/frontend/components/skipo/pages/auth.tsx",
                      "src/frontend/pages/auth/page.tsx"),
-        "backend": ("src/app.ts", "src/backend/auth/luthSession.ts",
+        "backend": ("src/app.ts", "src/backend/auth/applicationOAuthBff.ts",
+                    "src/backend/auth/luthSession.ts",
                     "src/backend/adapters/httpsAdapter.ts"),
         "services": ("@ultrst-armada/floks/auth", "@ultrst-armada/kloks/auth"),
         "routes": ("/api/auth/*", "/api/session"),
     },
     "workspace": {
         "frontend": ("src/frontend/pages/menus/workspaces/page.tsx",
-                     "src/frontend/components/gates/WorkspaceGate.tsx"),
+                     "src/frontend/components/gates/WorkspaceGate.tsx",
+                     "src/frontend/components/skipo/pages/workspace.tsx"),
         "backend": ("src/backend/storage/canonicalCapabilityRoutes.ts",
+                    "src/backend/storage/storageHttpCodec.ts",
                     "src/backend/adapters/httpsAdapter.ts"),
         "services": ("@ultrst-armada/floks/ui", "@ultrst-armada/kloks/backend/krnl-services"),
         "routes": ("/api/auth/workspaces", "/api/auth/storage/*"),
@@ -267,6 +273,15 @@ def _snapshot_tabs(root: Path) -> dict[str, str]:
     return snapshot
 
 
+def _exact_case_file(root: Path, relative: str) -> Path | None:
+    path = _checked(root, relative)
+    if not path.exists() or not path.is_file():
+        return None
+    if path.parent.is_dir() and path.name not in os.listdir(path.parent):
+        return None
+    return path
+
+
 def plan_shell(root: Path, title: str | None = None) -> dict:
     root = Path(root).resolve()
     desired = _desired(root, title)
@@ -277,10 +292,11 @@ def plan_shell(root: Path, title: str | None = None) -> dict:
         if relative in current or is_tab(relative):
             continue
         path = _checked(root, relative)
-        if path.exists():
-            if not path.is_file():
-                raise UnsafeShellRepair(f"Non-file canonical asset: {relative}")
-            current[relative] = path.read_bytes()
+        if path.exists() and not path.is_file():
+            raise UnsafeShellRepair(f"Non-file canonical asset: {relative}")
+        exact = _exact_case_file(root, relative)
+        if exact is not None:
+            current[relative] = exact.read_bytes()
     actions = []
     for relative in sorted(desired.keys() | current.keys()):
         if is_tab(relative) and relative not in desired:
@@ -292,6 +308,8 @@ def plan_shell(root: Path, title: str | None = None) -> dict:
                   ("retire" if after is None else ("create" if before is None else "rewrite")))
         actions.append({"action": action, "path": relative,
                         "before_sha256": _digest(before), "after_sha256": _digest(after)})
+    # Retire case-colliding or obsolete paths before creating/rewriting replacements.
+    actions.sort(key=lambda item: (0 if item["action"] == "retire" else 1, item["path"]))
     return {"ok": True, "operation": "canonical-shell", "actions": actions,
             "noop": not actions, "tab_files": len(_snapshot_tabs(root)),
             "stacks": {name: {**spec, "complete": all(relative in desired for relative in
@@ -389,7 +407,8 @@ def reconcile_shell(root: Path, apply: bool = True, title: str | None = None) ->
     for item in actions:
         rel = item["path"]
         path = _checked(root, rel)
-        backups[rel] = (path.read_bytes(), stat.S_IMODE(path.stat().st_mode)) if path.exists() else None
+        exact = _exact_case_file(root, rel)
+        backups[rel] = (exact.read_bytes(), stat.S_IMODE(exact.stat().st_mode)) if exact is not None else None
         parent = path.parent
         while parent != root and not parent.exists():
             new_directories.add(parent)
@@ -400,7 +419,8 @@ def reconcile_shell(root: Path, apply: bool = True, title: str | None = None) ->
         for item in actions:
             rel = item["path"]
             path = _checked(root, rel)
-            before = path.read_bytes() if path.exists() else None
+            exact = _exact_case_file(root, rel)
+            before = exact.read_bytes() if exact is not None else None
             if _digest(before) != item["before_sha256"]:
                 raise UnsafeShellRepair(f"Concurrent mutation of {rel}; refusing stale plan")
             # Journal before mutation so even a write which raises after its

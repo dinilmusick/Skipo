@@ -34,7 +34,16 @@ describe.each([
     const result = await resolve(request({ authorization: sample.token }), {});
     expect(result).toEqual({ userId: 'alice', roles: [] });
     expect(result).not.toHaveProperty('sessionId');
-    expect(verifyToken).toHaveBeenCalledExactlyOnceWith(sample.token);
+    expect(verifyToken).toHaveBeenCalledTimes(1);
+    expect(verifyToken).toHaveBeenCalledWith(
+      sample.token,
+      expect.any(Function),
+      expect.objectContaining({
+        skipoConfig: expect.objectContaining({
+          authentication: expect.objectContaining({ luthUrls: expect.any(Array) }),
+        }),
+      }),
+    );
     expect(sessionFor).not.toHaveBeenCalled();
   });
 

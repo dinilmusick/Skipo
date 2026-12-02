@@ -59,6 +59,9 @@ def scaffold_structure(target_root: Path, app_name: str) -> List[Path]:
     # 1. package.json declaring unified @ultrst-armada/kloks, @ultrst-armada/floks
     pkg_json_file = target_root / "package.json"
     if not pkg_json_file.exists():
+        scaffold_deps = json.loads(
+            (SKIPO_ROOT / "scaffolds/vite/package.json").read_text(encoding="utf-8")
+        ).get("dependencies", {})
         pkg_data = {
             "name": app_name.lower(),
             "version": "1.0.0",
@@ -66,13 +69,11 @@ def scaffold_structure(target_root: Path, app_name: str) -> List[Path]:
             "type": "module",
             "skipo": {"deploy": "fullstack"},
             "dependencies": {
-                "@aws-sdk/client-s3": "^3.1130.0",
-                "@aws-sdk/s3-request-presigner": "^3.1132.0",
-                "@dinilmusick/gutts": "2.2.6",
+                "@dinilmusick/gutts": scaffold_deps.get("@dinilmusick/gutts", "2.2.6"),
                 "@neondatabase/serverless": "^1.1.0",
-                "@ultrst-armada/floks": "2.0.22",
-                "@ultrst-armada/frnlts": "0.5.28",
-                "@ultrst-armada/kloks": "3.0.25",
+                "@ultrst-armada/floks": scaffold_deps.get("@ultrst-armada/floks", "2.0.27"),
+                "@ultrst-armada/frnlts": scaffold_deps.get("@ultrst-armada/frnlts", "0.5.28"),
+                "@ultrst-armada/kloks": scaffold_deps.get("@ultrst-armada/kloks", "3.0.36"),
                 "@ultrst-armada/krnl": "^1.0.31",
                 "react": "^19.0.1",
                 "react-dom": "^19.0.1",
@@ -111,12 +112,18 @@ def scaffold_structure(target_root: Path, app_name: str) -> List[Path]:
         workspace_gate_file.write_text(workspace_gate_content, encoding="utf-8")
         created.append(workspace_gate_file)
 
-    # Canonical deployment environment contract is part of every generated app.
+    # Canonical deployment environment contract and Luth failover config.
     env_example = target_root / ".env.example"
     if not env_example.exists():
         env_template = SKIPO_ROOT / "scaffolds/vite/.env.example"
         env_example.write_text(env_template.read_text(encoding="utf-8"), encoding="utf-8")
         created.append(env_example)
+
+    config_file = target_root / "config.json"
+    if not config_file.exists():
+        config_template = SKIPO_ROOT / "scaffolds/vite/config.json"
+        config_file.write_text(config_template.read_text(encoding="utf-8"), encoding="utf-8")
+        created.append(config_file)
 
     # 1b. tsconfig.json
     tsconfig_file = target_root / "tsconfig.json"
@@ -127,6 +134,7 @@ def scaffold_structure(target_root: Path, app_name: str) -> List[Path]:
                 "lib": ["ES2022", "DOM"],
                 "module": "ESNext",
                 "moduleResolution": "bundler",
+                "resolveJsonModule": True,
                 "jsx": "react-jsx",
                 "strict": False,
                 "skipLibCheck": True,

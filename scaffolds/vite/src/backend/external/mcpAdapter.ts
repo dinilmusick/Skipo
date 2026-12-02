@@ -1,4 +1,5 @@
-import { DEFAULT_LUTH_URL } from "@ultrst-armada/kloks/auth";
+import { resolveLuthOrigins } from "@ultrst-armada/kloks/backend/auth";
+import appConfig from "../../../config.json" with { type: "json" };
 import { CapabilityRegistry } from "./registry.js";
 import { ExternalCapabilityContext, ExternalInterfaceError, ExternalPrincipal } from "./contract.js";
 
@@ -17,65 +18,38 @@ const SUPPORTED = [MODERN, ...LEGACY];
 const MAX_BYTES = 1024 * 1024;
 const MCP_PATHS = ["/mcp", "/api/mcp"] as const;
 const META_PREFIX = "/.well-known/oauth-protected-resource";
-const LUTH_ISSUER = new URL("/api/auth", DEFAULT_LUTH_URL).href;
+const LUTH_ISSUERS = resolveLuthOrigins(appConfig).map(origin => new URL("/api/auth", origin).href);
 function metadataDocument(request: Request): Response | null {
   const url = new URL(request.url);
-  if (url.pathname !== META_PREFIX && !MCP_PATHS.some(path =>
-    url.pathname === META_PREFIX + path)) return null;
-  if (request.method !== "GET") return new Response(null, {
-    status: 405, headers: { allow: "GET", "cache-control": "no-store" },
-  });
-  return Response.json({
-    // Resource identifiers are deployment origins, not route aliases; Luth
-    // binds OAuth access-token audiences to these same exact origins.
-    resource: url.origin,
-    authorization_servers: [LUTH_ISSUER],
-    bearer_methods_supported: ["header"],
-  }, { headers: {
-    "cache-control": "no-store", "access-control-allow-origin": "*",
-    "x-content-type-options": "nosniff",
-  } });
+  if (url.pathname !== META_PREFIX && !MCP_PATHS.some(path => url.pathname === META_PREFIX + path)) return null;
+  if (request.method !== "GET") {
+    return new Response(null, { status: 405, headers: { allow: "GET", "cache-control": "no-store" } });
+  }
+  return Response.json(
+    { resource: url.origin, authorization_servers: LUTH_ISSUERS, bearer_methods_supported: ["header"] },
+    { headers: { "cache-control": "no-store", "access-control-allow-origin": "*", "x-content-type-options": "nosniff" } },
+  );
 }
 function unauthorizedRequest(request: Request, version: string): Response {
-  const url = new URL(request.url);
-  const metadata = url.origin + META_PREFIX;
-  return new Response(JSON.stringify({
-    jsonrpc: "2.0", id: null,
-    error: { code: -32001, message: "Authentication required" },
-  }), {
-    status: 401, headers: {
-      ...headers(version),
-      "www-authenticate": 'Bearer resource_metadata="' + metadata + '"',
-    },
+  const metadata = new URL(request.url).origin + META_PREFIX;
+  return new Response(JSON.stringify({ jsonrpc: "2.0", id: null, error: { code: -32001, message: "Authentication required" } }), {
+    status: 401, headers: { ...headers(version), "www-authenticate": 'Bearer resource_metadata="' + metadata + '"' },
   });
 }
 
-const record = (value: unknown): value is Record<string, unknown> =>
-  !!value && typeof value === "object" && !Array.isArray(value);
-const identity = (options: McpAdapterOptions) => ({
-  name: options.serverName ?? "skipo-application",
-  version: options.serverVersion ?? "1.0.0",
-});
+const record = (value: unknown): value is Record<string, unknown> => !!value && typeof value === "object" && !Array.isArray(value);
+const identity = (options: McpAdapterOptions) => ({ name: options.serverName ?? "skipo-application", version: options.serverVersion ?? "1.0.0" });
 const headers = (version: string) => ({
-  "content-type": "application/json",
-  "cache-control": "no-store",
-  "x-content-type-options": "nosniff",
-  "mcp-protocol-version": version,
+  "content-type": "application/json", "cache-control": "no-store", "x-content-type-options": "nosniff", "mcp-protocol-version": version,
 });
 const rpcResponse = (id: RpcId, value: unknown, version: string, options: McpAdapterOptions) => {
-  const modern = version === MODERN;
-  const result = modern
-    ? { ...(record(value) ? value : { value }), resultType: "complete",
-        _meta: { "io.modelcontextprotocol/serverInfo": identity(options) } }
+  const result = version === MODERN
+    ? { ...(record(value) ? value : { value }), resultType: "complete", _meta: { "io.modelcontextprotocol/serverInfo": identity(options) } }
     : value;
   return new Response(JSON.stringify({ jsonrpc: "2.0", id, result }), { status: 200, headers: headers(version) });
 };
-const rpcError = (
-  id: RpcId, code: number, message: string, version: string, status = 200,
-  data?: Record<string, unknown>,
-) => new Response(JSON.stringify({
-  jsonrpc: "2.0", id, error: { code, message, ...(data ? { data } : {}) },
-}), { status, headers: headers(version) });
+const rpcError = (id: RpcId, code: number, message: string, version: string, status = 200, data?: Record<string, unknown>) =>
+  new Response(JSON.stringify({ jsonrpc: "2.0", id, error: { code, message, ...(data ? { data } : {}) } }), { status, headers: headers(version) });
 
 /**
  * Shared Fetch-compatible MCP Streamable HTTP endpoint.

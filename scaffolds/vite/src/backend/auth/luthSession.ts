@@ -1,5 +1,6 @@
 import { getSkipoApplicationPrincipal, getSkipoApplicationSession } from './applicationOAuthBff.js';
 import { verifyLuthOAuthAccessToken } from '@ultrst-armada/kloks/backend/auth';
+import appConfig from '../../../config.json' with { type: 'json' };
 
 const PUBLIC_PATHS = new Set(['/health', '/api/health', '/api/public/routes']);
 
@@ -56,6 +57,6 @@ export async function getExternalLuthPrincipal(
   }
   const token = request.headers.get('authorization')?.trim() ?? '';
   if (!/^Bearer\s+[A-Za-z0-9._~-]{16,2048}$/i.test(token)) return null;
-  const principal = await verifyLuthOAuthAccessToken(token);
+  const principal = await verifyLuthOAuthAccessToken(token, fetch, { skipoConfig: appConfig });
   return principal?.id ? { userId: principal.id, roles: [] } : null;
 }

@@ -8,6 +8,7 @@ import path from 'node:path';
 import fs from 'node:fs';
 import { createServer as createViteServer } from 'vite';
 import { fetchHandler, type Env } from './src/backend/adapters/httpsAdapter.js';
+import { writeWebResponse } from './src/providers/nodeRequestAdapter.js';
 
 const PORT = Number(process.env.PORT || 3000);
 
@@ -38,8 +39,7 @@ async function startServer() {
     if (url.startsWith('/api/') || url === '/api' || url.startsWith('/mcp') || url.startsWith('/health')) {
       try {
         const response = await fetchHandler(await toWebRequest(req), process.env as unknown as Env);
-        res.writeHead(response.status, Object.fromEntries(response.headers));
-        res.end(Buffer.from(await response.arrayBuffer()));
+        await writeWebResponse(res, response);
       } catch (error) {
         res.writeHead(500, { 'content-type': 'application/json' });
         res.end(JSON.stringify({ error: error instanceof Error ? error.message : 'Internal Server Error' }));
