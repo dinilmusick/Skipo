@@ -28,7 +28,7 @@ def _canonical_pins() -> dict[str, str]:
     deps = json.loads((SCAFFOLD / "package.json").read_text(encoding="utf-8")).get("dependencies", {})
     return {
         "@dinilmusick/gutts": str(deps.get("@dinilmusick/gutts", "2.2.6")),
-        "@ultrst-armada/floks": str(deps.get("@ultrst-armada/floks", "2.0.27")),
+        "@ultrst-armada/floks": str(deps.get("@ultrst-armada/floks", "2.0.28")),
         "@ultrst-armada/kloks": str(deps.get("@ultrst-armada/kloks", "3.0.36")),
     }
 
@@ -193,7 +193,8 @@ def install_modules(
                 desired[rel] = src.replace("MyApp", pkg_name).replace("my-app", resolved_app_id)
         for _, spec in resolve_capabilities(list(REGISTRY_CAPABILITIES[mod])):
             for asset in spec.get("generated", []):
-                desired[asset["path"]] = asset["content"].replace("\r\n", "\n")
+                desired[asset["path"]] = (asset["content"].replace("\r\n", "\n")
+                                           .replace("MyApp", pkg_name).replace("my-app", resolved_app_id))
 
     desired.update(ensure_config_and_tsconfig(root, apply=False))
     if not include_shell:

@@ -50,7 +50,7 @@ export function App({ universalUi }: { universalUi?: ScopedUniversalUiHost } = {
   const [guest, setGuest] = useState(false);
   return <SkipoThemeProvider defaultTheme="dark">
     {guest ? <MainPage isGuest /> :
-      <LuthOidcGate appName="SKIPO APP"
+      <LuthOidcGate appName="MyApp"
         authenticatedContent={auth =>
           <AuthenticatedApplication auth={auth} universalUi={universalUi} />}
         onContinueAsGuest={() => setGuest(true)} />}

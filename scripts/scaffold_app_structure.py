@@ -71,7 +71,7 @@ def scaffold_structure(target_root: Path, app_name: str) -> List[Path]:
             "dependencies": {
                 "@dinilmusick/gutts": scaffold_deps.get("@dinilmusick/gutts", "2.2.6"),
                 "@neondatabase/serverless": "^1.1.0",
-                "@ultrst-armada/floks": scaffold_deps.get("@ultrst-armada/floks", "2.0.27"),
+                "@ultrst-armada/floks": scaffold_deps.get("@ultrst-armada/floks", "2.0.28"),
                 "@ultrst-armada/frnlts": scaffold_deps.get("@ultrst-armada/frnlts", "0.5.28"),
                 "@ultrst-armada/kloks": scaffold_deps.get("@ultrst-armada/kloks", "3.0.36"),
                 "@ultrst-armada/krnl": "^1.0.31",
