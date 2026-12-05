@@ -83,7 +83,7 @@ describe('Floks FOD graph host boundary', () => {
     expect(bindAuthorizedGraph({...graph,scopeKey:''}, appScope)).toBeUndefined();
     expect(bindAuthorizedGraph({...graph,runtime:{...graph.runtime,listAuthorizedNodeDefinitions:undefined as never}},appScope)).toBeUndefined();
   });
-  it('preserves passive graph navigation through Floks FodModule rather than calling execution', () => {
+  it('preserves passive graph navigation through Floks AikoModule rather than calling execution', () => {
     const main = readFileSync(new URL('../scaffolds/vite/src/frontend/pages/main/page.tsx', import.meta.url), 'utf8');
     const generated = readFileSync(new URL('../scaffolds/vite/src/frontend/App.tsx', import.meta.url), 'utf8');
     expect(main).toContain('createElement(authorizedGraph.GraphComponent');
