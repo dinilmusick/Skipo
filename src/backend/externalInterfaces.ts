@@ -1,5 +1,5 @@
 import type { AikoCapability } from '@ultrst-armada/kloks/aiko';
-import type { FodEndpointDescriptor } from '@ultrst-armada/kloks/fod';
+import type { AikoFlowEndpointDescriptor } from '@ultrst-armada/kloks/aiko';
 import { backendFacade, type BackendFacade } from './BackendFacade.js';
 import { ExternalInterfaceError, type ApplicationCapability } from './external/contract.js';
 import { CapabilityRegistry, validateCapabilityValue } from './external/registry.js';
@@ -87,7 +87,7 @@ export function createAppExternalInterfaces(
     };
 
     const catalog = registry.list(principal);
-    const endpoints: FodEndpointDescriptor[] = catalog.map(capability => ({
+    const endpoints: AikoFlowEndpointDescriptor[] = catalog.map(capability => ({
       id: capability.id,
       serviceId: capability.invocation.serviceId,
       serviceName: capability.serviceName ?? capability.invocation.serviceId,
