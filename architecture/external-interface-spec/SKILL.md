@@ -18,6 +18,6 @@ Every Skipo application exposes two protocol adapters over one canonical capabil
 7. Input and output values are checked against declared JSON schemas. Errors are normalized and internal exceptions are never serialized.
 8. MCP supports JSON-RPC initialize, ping, tools/list, and tools/call over POST /mcp.
 9. HTTP endpoints are GET /api/capabilities, GET /api/capabilities/:id, POST /api/capabilities/:id/invoke, and GET /api/openapi.json.
-10. New application scaffolds must mount both adapters on the universal Fetch entrypoint. Existing Aiko/FOD routes remain independently owned and are not removed by this interface layer.
+10. New application scaffolds must mount both adapters on the universal Fetch entrypoint. Existing Aiko routes remain independently owned and are not removed by this interface layer.
 
-A future workflow-backed provider may register an invocation mapping without changing either adapter. This specification does not implement Aiko workflow exposure, FOD, or a module host.
+A future workflow-backed provider may register an invocation mapping without changing either adapter. This specification does not implement Aiko workflow exposure, Aiko, or a module host.
