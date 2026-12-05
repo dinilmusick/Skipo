@@ -105,7 +105,7 @@ VALID_KLOKS_SUBPATHS = {
     "contracts",
     "development",
     "aiko",
-    "fod",
+    "aiko",
     "ai-provider",
     "ai-inference",
     "ai-models",
