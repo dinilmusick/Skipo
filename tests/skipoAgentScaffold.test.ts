@@ -17,7 +17,7 @@ describe('Skipo scaffold contracts', () => {
       expect(source).not.toContain('pages_root / "main" / "tabs" / "' + tab + '"');
     }
     expect(source).not.toContain('@dinilmusick/gutts/api');
-    expect(source).not.toContain('FodRuntime');
+    expect(source).not.toContain('AikoFlowRuntime');
     expect(source).not.toContain('AikoRuntime');
   });
 });

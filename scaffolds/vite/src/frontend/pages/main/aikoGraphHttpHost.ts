@@ -1,7 +1,7 @@
 import type { AuthenticatedRequest } from './agentChatHttpHost.js';
 
 /**
- * Browser transport for Floks FodModule. Every request goes through the
+ * Browser transport for Floks AikoModule. Every request goes through the
  * owning application's authenticated Kloks/Luth API; this client is NOT the
  * workflow engine and is never a source of authorization.
  */
@@ -22,7 +22,7 @@ function outcome(value: any): GraphOutcome {
     throw new Error('Invalid authenticated graph execution reply');
   return {success: value.success, output: value.output, errors: value.errors};
 }
-export function createAuthenticatedFodGraphHttpRuntime(
+export function createAuthenticatedAikoGraphHttpRuntime(
   request: AuthenticatedRequest,
   paths: {flows: string; authorizedNodes: string; executeRemote: string; executeLocal?: string},
 ) {

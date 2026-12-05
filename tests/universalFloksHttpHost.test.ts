@@ -1,6 +1,6 @@
 import { describe, expect, it, vi } from 'vitest';
 import { createAuthenticatedAgentChatHttpHost } from '../scaffolds/vite/src/frontend/pages/main/agentChatHttpHost.js';
-import { createAuthenticatedFodGraphHttpRuntime } from '../scaffolds/vite/src/frontend/pages/main/fodGraphHttpHost.js';
+import { createAuthenticatedAikoGraphHttpRuntime } from '../scaffolds/vite/src/frontend/pages/main/aikoGraphHttpHost.js';
 import { bindAuthorizedAgentChat } from '../scaffolds/vite/src/frontend/pages/main/agentChatHost.js';
 
 const identity = {
@@ -74,7 +74,7 @@ describe('authenticated Kloks browser transport contract', () => {
       if (url.endsWith('/invoke')) return Response.json({success:true,output:{done:1},errors:[]});
       return Response.json([]);
     };
-    const runtime=createAuthenticatedFodGraphHttpRuntime(fetch,{
+    const runtime=createAuthenticatedAikoGraphHttpRuntime(fetch,{
       flows:'/api/app/flows',authorizedNodes:'/api/app/authorized',executeRemote:'/api/app/invoke',
     });
     expect((await runtime.listAuthorizedNodeDefinitions('source-w'))[0].metadata).toEqual(handle);
@@ -86,7 +86,7 @@ describe('authenticated Kloks browser transport contract', () => {
     expect(result.success).toBe(true);
     expect(JSON.parse(observed[1].init.body as string).handles[0]).toEqual(handle);
     expect(observed[1].init.signal).toBe(controller.signal);
-    const denied=createAuthenticatedFodGraphHttpRuntime(
+    const denied=createAuthenticatedAikoGraphHttpRuntime(
       async()=>Response.json({message:'okay'}),
       {flows:'/api/app/flows',authorizedNodes:'/api/app/authorized',executeRemote:'/api/app/invoke'},
     );

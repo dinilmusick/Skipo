@@ -22,7 +22,7 @@ Krusbl is the defect system of record. Applications do not create independent bu
 
 Canonical lifecycle: REPORT -> TRIAGE -> IN_PROGRESS -> RESOLVED -> REOPENED.
 
-Bug remediation may be handed to Dea through the existing FOD/Aiko/developer capabilities.
+Bug remediation may be handed to Dea through the existing Aiko/developer capabilities.
 
 ## Security
 
