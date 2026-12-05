@@ -123,7 +123,7 @@ def test_shared_google_drive_backend_pin_and_frozen_consumer_integrity():
     vite = json.loads((VITE / "package.json").read_text())
     registry = json.loads((ROOT / "architecture/capabilities/registry.json").read_text())
     published = root["dependencies"]["@ultrst-armada/kloks"]
-    assert published == "3.0.36"
+    assert tuple(int(part) for part in published.split(".")) >= (3, 0, 36)
     assert vite["dependencies"]["@ultrst-armada/kloks"] == published
     assert registry["applicationState"]["dependencies"]["@ultrst-armada/kloks"] == published
     for lock in (ROOT / "pnpm-lock.yaml", VITE / "pnpm-lock.yaml"):

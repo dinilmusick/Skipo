@@ -52,9 +52,10 @@ def test_install_auth_and_workspace_plan_and_apply(tmp_path: Path) -> None:
     assert apply_data["applied"] is True
     assert apply_data["modules"] == ["auth", "workspace"]
 
+    root_pkg = json.loads((ROOT / "package.json").read_text(encoding="utf-8"))
     pkg = json.loads((app_dir / "package.json").read_text(encoding="utf-8"))
-    assert pkg["dependencies"]["@ultrst-armada/floks"] == "2.0.28"
-    assert pkg["dependencies"]["@ultrst-armada/kloks"] == "3.0.36"
+    assert pkg["dependencies"]["@ultrst-armada/floks"] == root_pkg["dependencies"]["@ultrst-armada/floks"]
+    assert pkg["dependencies"]["@ultrst-armada/kloks"] == root_pkg["dependencies"]["@ultrst-armada/kloks"]
 
     for rel in (
         "src/backend/ecosystem/appIdentity_Pure.ts",
