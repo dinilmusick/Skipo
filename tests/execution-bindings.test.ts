@@ -1,7 +1,7 @@
 import { afterEach, describe, expect, it, vi } from 'vitest';
 import { ServiceFacade } from '@ultrst-armada/krnl';
 import { AikoRuntime } from '@ultrst-armada/kloks/aiko';
-import { endpointToNode, executeFodFlow } from '@ultrst-armada/kloks/fod';
+import { endpointToNode, executeAikoFlow } from '@ultrst-armada/kloks/aiko';
 import { BackendFacade } from '../src/backend/BackendFacade.js';
 import { createAppExternalInterfaces } from '../src/backend/externalInterfaces.js';
 import { BackendFacade as ViteFacade } from '../scaffolds/vite/src/backend/BackendFacade.js';
@@ -49,7 +49,7 @@ describe.each([
     expect(aikoCapabilities[0].id).toBe(endpoint.id);
     expect(node.inputs).toEqual([expect.objectContaining({ id: 'value', required: true })]);
     const now = new Date(0).toISOString();
-    const result = await executeFodFlow({
+    const result = await executeAikoFlow({
       id: 'flow', name: 'Double', version: 1, createdAt: now, updatedAt: now, edges: [],
       nodes: [{ id: 'node', type: node.type, data: {}, position: { x: 0, y: 0 } }],
     }, new Map([[endpoint.id, endpoint]]), undefined, { value: 3 });
