@@ -196,3 +196,65 @@ export async function invokeStorage(
     ...scope, userId, env: workspaceEnvironment(env),
   });
 }
+
+/** Resolve an owned workspace record for the verified Luth user and application. */
+export async function getOwnedWorkspace(
+  userId: string, workspaceId: string, env?: Record<string, unknown>,
+): Promise<WorkspaceRow | null> {
+  if (!userId || !workspaceId) return null;
+  const rows = await listWorkspaces(userId, env) as { workspaces?: unknown[] };
+  if (!Array.isArray(rows?.workspaces)) return null;
+  const match = rows.workspaces.find(value =>
+    !!value && typeof value === 'object' && (value as WorkspaceRow).id === workspaceId,
+  );
+  return (match as WorkspaceRow | undefined) ?? null;
+}
+
+/** Provider-agnostic workspace file API (Google Drive, Backblaze B2, and future Kloks providers). */
+export async function listWorkspaceFiles(
+  userId: string, workspaceId: string, subPrefix = '', env?: Record<string, unknown>,
+) {
+  return invokeStorage(userId, 'listWorkspaceStorageFiles', {
+    workspaceId,
+    ...(subPrefix ? { subPrefix } : {}),
+  }, env);
+}
+
+export async function readWorkspaceFile(
+  userId: string, workspaceId: string, relativePath: string, env?: Record<string, unknown>,
+): Promise<Uint8Array | null> {
+  const result = await invokeStorage(userId, 'readWorkspaceStorageFile', { workspaceId, relativePath }, env);
+  if (result == null) return null;
+  if (result instanceof Uint8Array) return result;
+  if (typeof result === 'string') return new TextEncoder().encode(result);
+  throw new Error('Canonical workspace storage returned an unsupported file payload.');
+}
+
+export async function readWorkspaceTextFile(
+  userId: string, workspaceId: string, relativePath: string, env?: Record<string, unknown>,
+): Promise<string | null> {
+  const bytes = await readWorkspaceFile(userId, workspaceId, relativePath, env);
+  return bytes == null ? null : new TextDecoder().decode(bytes);
+}
+
+export async function writeWorkspaceFile(
+  userId: string,
+  workspaceId: string,
+  relativePath: string,
+  content: string | Uint8Array,
+  contentType = 'application/octet-stream',
+  env?: Record<string, unknown>,
+) {
+  return invokeStorage(userId, 'writeWorkspaceStorageFile', {
+    workspaceId,
+    relativePath,
+    content,
+    contentType,
+  }, env);
+}
+
+export async function deleteWorkspaceFile(
+  userId: string, workspaceId: string, relativePath: string, env?: Record<string, unknown>,
+) {
+  return invokeStorage(userId, 'deleteWorkspaceStorageFile', { workspaceId, relativePath }, env);
+}
