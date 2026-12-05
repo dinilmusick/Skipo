@@ -1,9 +1,9 @@
 @import "tailwindcss";
-@source "./frontend";
-@source "../node_modules/@ultrst-armada/floks";
 @import "@xyflow/react/dist/style.css";
 @import "@ultrst-armada/floks/ui/dist/index.css";
 @import "@ultrst-armada/floks/ui/theme/tokens.css";
+@source "./frontend";
+@source "../node_modules/@ultrst-armada/floks";
 
 /* Floks owns the canonical --skipo-* palette, typography, and radii.
    Application scaffolds consume those tokens rather than overriding them. */
