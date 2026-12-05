@@ -86,9 +86,9 @@ const graph = {
   scopeKey: serverIssuedScopeRevision,
   GraphComponent: AikoModule,
   runtime: createAuthenticatedAikoGraphHttpRuntime(luthFetch, {
-    flows: '/api/app/fod-flows',
-    authorizedNodes: '/api/app/fod-authorized',
-    executeRemote: '/api/app/fod-invoke',
+    flows: '/api/ultrst/ui/flows',
+    authorizedNodes: '/api/ultrst/ui/authorized-nodes',
+    executeRemote: '/api/ultrst/ui/execute-remote',
   }),
   nodeDefinitions: [],
 };
@@ -104,11 +104,11 @@ These paths are examples of **owning-app endpoint registrations** and are **not*
 - `onInvoke` and `onCancel` server routes must reauthenticate and reauthorize caller, source/target workspace, exact agent, continuation handle, resource limits, grant, and expiration on *every* request. A client-provided identity is not proof. Cancellation must target the same caller-owned invocation.
 - `AikoModule` receives a runtime whose `listAuthorizedNodeDefinitions` reports only verified operations for the current caller and workspace. Handles preserve `appId`, `targetWorkspaceId`, `operationId`, `operationVersion`, and typed port snapshots. Kloks dispatch must check permissions and versions again at execution. Navigation never calls `executeFlow`.
 - A raw live frontend session operation must provide an explicit `authorizeActiveFrontendWindow` consent method; the HTTP adapter intentionally supplies none.
-- Do not redirect denied, revoked, stale, or unknown operations to a default app agent. Do not copy private FOD workflow definitions into a registry.
+- Do not redirect denied, revoked, stale, or unknown operations to a default app agent. Do not copy private Aiko flow definitions into a registry.
 
 ## Dependency and test gate
 
-Floks PR #55 is merged on source main, but the generated Skipo scaffold currently pins published Floks `2.0.8`. The matched published artifact must actually include `AppShell.agentChat`, `AgentChatDock`, `AikoModule` and its `/canvas-ui/fod` export. A type cast in the compatibility shell does **not** supply missing published runtime behavior. Package release and lockfile reconciliation are separate prerequisites.
+Floks PR #55 is merged on source main, but the generated Skipo scaffold currently pins published Floks `2.0.8`. The matched published artifact must actually include `AppShell.agentChat`, `AgentChatDock`, `AikoModule` and its `/canvas-ui/aiko` export. A type cast in the compatibility shell does **not** supply missing published runtime behavior. Package release and lockfile reconciliation are separate prerequisites.
 
 Run root Vitest `tests/universalFloksUiBinding.test.ts`; generated Vite typecheck, lint, tests and build; Floks exact-head UI and graph tests; then independently exercise **two** installed apps with distinct Luth users/workspaces, authorized directory responses, typed `needs_input` resume, cancellation, grant revocation, expired leases, and unavailable published versions. Until real deployed Kloks routes are exercised, label the result **UI contract fixture only**.
 
