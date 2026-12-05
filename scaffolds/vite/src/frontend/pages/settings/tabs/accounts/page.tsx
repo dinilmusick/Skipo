@@ -1,7 +1,7 @@
 'use client';
 
 import { useCallback, useEffect, useState } from 'react';
-import { BaseButton, BaseCard } from '@ultrst-armada/floks/ui';
+import { BaseBadge, BaseButton, BaseCard } from '@ultrst-armada/floks/ui';
 import { luthFetch } from '../../../../../libraries/client/luthAuthClient.js';
 
 interface Connection {
@@ -37,16 +37,63 @@ export default function AccountsTab() {
   useEffect(() => { void reload(); }, [reload]);
 
   return (
-    <BaseCard>
-      <h2>Storage accounts</h2>
-      <p>Connections are provided by Kloks. New connections can be authorized from the workspace creation dialog.</p>
-      <BaseButton type="button" onClick={() => { void reload(); }} disabled={loading}>Refresh connections</BaseButton>
-      {loading && <p role="status">Loading connections…</p>}
-      {error && <p role="alert">{error}</p>}
-      {!loading && !error && connections.length === 0 && <p>No storage connections configured.</p>}
-      <ul>{connections.map((connection) => (
-        <li key={connection.id}>{connection.label || connection.name || connection.id} — {connection.provider}{connection.enabled === false ? ' (disabled)' : ''}</li>
-      ))}</ul>
+    <BaseCard
+      variant="surface"
+      depth="sm"
+      style={{
+        padding: 16,
+        border: '1px solid var(--skipo-border-color, #333)',
+        display: 'flex',
+        flexDirection: 'column',
+        gap: 12,
+      }}
+    >
+      <div style={{ display: 'flex', alignItems: 'center', justifyContent: 'space-between', gap: 12 }}>
+        <div>
+          <h2 style={{ margin: 0, fontSize: 13, fontWeight: 800, textTransform: 'uppercase', color: 'var(--skipo-text)' }}>
+            Storage accounts
+          </h2>
+          <p style={{ margin: '4px 0 0', fontSize: 11, color: 'var(--skipo-text-muted)' }}>
+            Connections are provided by Kloks. New connections can be authorized from the workspace creation dialog.
+          </p>
+        </div>
+        <BaseButton type="button" size="sm" variant="secondary" onClick={() => { void reload(); }} disabled={loading}>
+          Refresh connections
+        </BaseButton>
+      </div>
+      {loading && <p role="status" style={{ margin: 0, fontSize: 11, color: 'var(--skipo-text-muted)' }}>Loading connections…</p>}
+      {error && <p role="alert" style={{ margin: 0, fontSize: 11, color: 'var(--skipo-danger, #ef4444)' }}>{error}</p>}
+      {!loading && !error && connections.length === 0 && (
+        <p style={{ margin: 0, fontSize: 11, color: 'var(--skipo-text-muted)' }}>No storage connections configured.</p>
+      )}
+      {connections.length > 0 && (
+        <ul style={{ listStyle: 'none', margin: 0, padding: 0, display: 'flex', flexDirection: 'column', gap: 8 }}>
+          {connections.map((connection) => (
+            <li
+              key={connection.id}
+              style={{
+                display: 'flex',
+                alignItems: 'center',
+                justifyContent: 'space-between',
+                gap: 8,
+                padding: '8px 10px',
+                fontSize: 12,
+                backgroundColor: 'var(--skipo-bg, #16181d)',
+                border: '1px solid var(--skipo-border-color, #333)',
+                borderRadius: 'var(--skipo-radius-sm, 6px)',
+              }}
+            >
+              <span style={{ fontWeight: 600, color: 'var(--skipo-text)' }}>
+                {connection.label || connection.name || connection.id}
+              </span>
+              <div style={{ display: 'flex', alignItems: 'center', gap: 6 }}>
+                <BaseBadge variant="neutral">{connection.provider}</BaseBadge>
+                {connection.enabled === false && <BaseBadge variant="warning">disabled</BaseBadge>}
+              </div>
+            </li>
+          ))}
+        </ul>
+      )}
     </BaseCard>
   );
 }
