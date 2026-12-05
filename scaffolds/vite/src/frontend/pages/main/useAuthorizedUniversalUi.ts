@@ -3,7 +3,7 @@
 import {lazy, useEffect, useState} from 'react';
 import {getSkipoApplicationId, luthFetch} from '../../../libraries/client/luthAuthClient.js';
 import {createAuthenticatedAgentChatHttpHost} from './agentChatHttpHost.js';
-import {createAuthenticatedFodGraphHttpRuntime} from './fodGraphHttpHost.js';
+import {createAuthenticatedAikoGraphHttpRuntime} from './aikoGraphHttpHost.js';
 import type {AgentTarget} from './agentChatHost.js';
 import type {ScopedUniversalUiHost} from './universalGraphHost.js';
 
@@ -12,7 +12,7 @@ import type {ScopedUniversalUiHost} from './universalGraphHost.js';
  * Aiko-disabled applications never load the graph module at runtime.
  */
 const GraphComponent = lazy(() =>
-  import('@ultrst-armada/floks/canvas-ui/fod').then(({FodModule}) => ({default: FodModule}))
+  import('@ultrst-armada/floks/canvas-ui/aiko').then(({AikoModule}) => ({default: AikoModule}))
 );
 
 export interface UniversalUiScope {
@@ -84,7 +84,7 @@ export function makeScopedUniversalUi(
     ...(value.cancelEnabled ? {cancelPath: endpoints.cancel} : {})}) : undefined;
   const graph = value.graphEnabled ? {
     ...identity, GraphComponent,
-    runtime: createAuthenticatedFodGraphHttpRuntime(request, {
+    runtime: createAuthenticatedAikoGraphHttpRuntime(request, {
       flows: endpoints.flows, authorizedNodes: endpoints.authorizedNodes,
       executeRemote: endpoints.executeRemote,
     }),
