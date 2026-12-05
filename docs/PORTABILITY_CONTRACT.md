@@ -38,4 +38,4 @@ The Node adapter owns Node HTTP, filesystem asset serving, and process startup. 
 - The generated pnpm manifest explicitly approves the esbuild build step.
 - Ecosystem package baselines are pinned to currently published compatible versions in the manifest and lockfile.
 - Generic applications do not import Kloks browser audio/MIDI runtimes.
-- Aiko/FOD-specific application modules are not part of generic Skipo scaffolds.
+- Aiko-specific application modules are not part of generic Skipo scaffolds.
