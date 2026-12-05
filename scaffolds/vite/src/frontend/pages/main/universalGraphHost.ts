@@ -2,8 +2,8 @@ import type { ComponentType } from 'react';
 import type { AgentScope, ScopedAgentChatHost } from './agentChatHost.js';
 
 /**
- * The host provides Floks FodModule as GraphComponent and an authenticated
- * Kloks-backed FodRuntimeLike. Skipo does not reimplement ExecutionFlow.
+ * The host provides Aiko flow GraphComponent and an authenticated
+ * Kloks-backed AikoFlowRuntimeLike. Skipo does not reimplement Aiko flow execution.
  * BackendFacade must reauthorize every list, save and invocation.
  */
 export interface ScopedGraphHost {
