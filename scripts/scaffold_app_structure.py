@@ -357,25 +357,48 @@ export async function luthFetch(input: RequestInfo | URL, init: RequestInit = {}
             "export { WorkspaceTilesMenu } from '@ultrst-armada/floks/ui';\n"
         ),
         pages_root / "main" / "page.tsx": """import React, { useState } from 'react';
-import { frnlPage as FrnlPage } from '../../components/components.js';
+import { AppShell, BaseButton, BaseTooltip, BottomStrip, GlobalInspectionTextBridge } from '@ultrst-armada/floks/ui';
+import { Maximize2, Minimize2, Settings } from 'lucide-react';
 import { ModuleUIHost } from '../../components/module-ui/ModuleUIHost.js';
 
 export function MainPage({ children }: { children?: React.ReactNode }) {
   const [immersive, setImmersive] = useState(false);
   const [settingsOpen, setSettingsOpen] = useState(false);
   return (
-    <div data-skipo-main-page="true" data-immersive={immersive}>
-      <nav>
-        <button type="button" onClick={() => setSettingsOpen((value) => !value)}>Settings</button>
-        <button type="button" data-skipo-immersive-toggle="true" onClick={() => setImmersive((value) => !value)}>
-          {immersive ? 'Exit immersive' : 'Immersive'}
-        </button>
-      </nav>
-      <FrnlPage showTopBar={!immersive} showBottomBar={!immersive}>
-        {settingsOpen ? <div>Settings</div> : children}
-      </FrnlPage>
+    <AppShell
+      data-skipo-main-page="true"
+      data-immersive={immersive}
+      header={
+        immersive ? undefined : (
+          <header style={{ display: 'flex', gap: 8, justifyContent: 'flex-end', alignItems: 'center', padding: '6px 12px', borderBottom: '1px solid var(--skipo-border-color)' }}>
+            <BaseTooltip content={settingsOpen ? 'CLOSE SETTINGS' : 'SETTINGS'}>
+              <BaseButton type="button" size="sm" variant={settingsOpen ? 'accent' : 'ghost'} aria-label="Settings" onClick={() => setSettingsOpen((value) => !value)}>
+                <Settings size={14} />
+              </BaseButton>
+            </BaseTooltip>
+            <BaseTooltip content="ENTER IMMERSIVE MODE">
+              <BaseButton type="button" size="sm" variant="ghost" aria-label="Enter immersive mode" data-skipo-immersive-toggle="true" onClick={() => setImmersive(true)}>
+                <Maximize2 size={14} />
+              </BaseButton>
+            </BaseTooltip>
+          </header>
+        )
+      }
+      footer={immersive ? undefined : <BottomStrip />}
+    >
+      <GlobalInspectionTextBridge />
+      {immersive && (
+        <div style={{ position: 'fixed', top: 12, right: 12, zIndex: 50 }}>
+          <BaseTooltip content="EXIT IMMERSIVE MODE">
+            <BaseButton type="button" size="sm" variant="secondary" aria-label="Exit immersive mode" data-skipo-immersive-toggle="true" onClick={() => setImmersive(false)}>
+              <Minimize2 size={14} />
+            </BaseButton>
+          </BaseTooltip>
+        </div>
+      )}
+      {settingsOpen ? <div>Settings</div> : children}
       <ModuleUIHost />
-    </div>
+    </AppShell>
   );
 }
 

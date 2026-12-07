@@ -177,6 +177,47 @@ def validate_layout_shell(root_dir: Path) -> ChecklistResult:
                 suggestion="Add isDKeyPressed and inspectionDescription to BottomStripContext."
             ))
 
+    # 6. Canonical Skipo UI Paradigm Invariants for MainPage (AppShell + BottomStrip + Icon-Only + Inspection Bridge)
+    main_page = root_dir / "src/frontend/pages/main/page.tsx"
+    if main_page.exists():
+        mc = read_text_safe(main_page)
+        if mc and "export" in mc and "<" in mc:
+            if re.search(r"showBottomBar\s*=\s*\{\s*false\s*\}", mc) or re.search(r"disableBottomStrip\s*=\s*\{\s*true\s*\}", mc):
+                violations.append(Violation(
+                    rule_id="bottom-strip-disabled-forbidden", severity="error",
+                    message="MainPage explicitly disables the BottomStrip (showBottomBar={false} / disableBottomStrip={true}).",
+                    file_path="src/frontend/pages/main/page.tsx",
+                    suggestion="Use Floks AppShell with an active BottomStrip; never disable the BottomStrip outside immersive mode."
+                ))
+            if "AppShell" not in mc:
+                violations.append(Violation(
+                    rule_id="raw-main-shell-forbidden", severity="error",
+                    message="MainPage does not use canonical Floks AppShell.",
+                    file_path="src/frontend/pages/main/page.tsx",
+                    suggestion="Wrap MainPage in @ultrst-armada/floks/ui AppShell + BottomStrip instead of a raw <div> shell."
+                ))
+            if "BottomStrip" not in mc and "AppShell" not in mc:
+                violations.append(Violation(
+                    rule_id="missing-main-bottom-strip", severity="error",
+                    message="MainPage is missing BottomStrip.",
+                    file_path="src/frontend/pages/main/page.tsx",
+                    suggestion="Render Floks BottomStrip via AppShell footer or default BottomStrip slot."
+                ))
+            if "GlobalInspectionTextBridge" not in mc and "AppShell" not in mc and "BottomStripProvider" not in mc:
+                violations.append(Violation(
+                    rule_id="missing-global-inspection-bridge", severity="error",
+                    message="MainPage lacks GlobalInspectionTextBridge (directly or via Floks AppShell / BottomStripProvider).",
+                    file_path="src/frontend/pages/main/page.tsx",
+                    suggestion="Activate GlobalInspectionTextBridge at the app root via Floks AppShell or BottomStripProvider."
+                ))
+            if ("<BaseButton" in mc or "<button" in mc) and ("BaseTooltip" not in mc and "data-skipo-tip" not in mc and "BaseIconButton" not in mc):
+                violations.append(Violation(
+                    rule_id="toolbar-button-missing-skipo-tooltip", severity="error",
+                    message="MainPage action buttons must use icon-only BaseButton wrapped in BaseTooltip or data-skipo-tip.",
+                    file_path="src/frontend/pages/main/page.tsx",
+                    suggestion="Wrap icon-only toolbar buttons in BaseTooltip (or provide data-skipo-tip) so hover text routes to BottomStrip."
+                ))
+
     errors = sum(1 for v in violations if v.severity == "error")
     return ChecklistResult(
         aspect_id=ASPECT_ID, aspect_title=ASPECT_TITLE, passed=errors == 0,
