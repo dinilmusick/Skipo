@@ -8,7 +8,7 @@ description: Directives for neo-brutalism 2.5D biome styling, monochromatic SVG 
 ## 1. VISUAL INVARIANTS & FORMAL PREDICATES
 
 $$\begin{array}{ll}
-\mathbf{P_1} \text{ (Icon-Only Buttons)} & \forall b \in \text{ActionButtons}: \text{Children}(b) \subset \text{SVG}_{\text{mono}} \wedge \text{Text}(b) = \emptyset \\
+\mathbf{P_1} \text{ (Icon-Only Buttons)} & \forall b \in \text{ActionButtons}: \text{Children}(b) \subset \text{SVG}_{\text{mono}} \wedge \text{Text}(b) = \emptyset \quad (\text{Explicit } \texttt{allowTextLabel} \text{ override emits warning}) \\
 \mathbf{P_2} \text{ (Zero Emojis)} & \text{UI} \cap \{\text{OS Emojis}\} = \emptyset \quad (\text{Use monochromatic single-tone SVG glyphs}) \\
 \mathbf{P_3} \text{ (Zero Floating Tooltips)} & \text{Elements} \cap \{\text{TooltipBubbles}, \text{Balloons}\} = \emptyset \\
 \mathbf{P_4} \text{ (Hover Routing)} & \forall el \in \text{Interactive}: \text{Hover}(el) \implies \text{BottomStrip.CenterSlot.render}(\text{Desc}(el)) \\
