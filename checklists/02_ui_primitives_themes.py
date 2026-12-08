@@ -39,7 +39,16 @@ RAW_CONTROL_PATTERNS = [
 HEX_COLOR_REGEX = re.compile(r'(#[0-9a-fA-F]{6}|#[0-9a-fA-F]{3})\b')
 RGB_COLOR_REGEX = re.compile(r'\b(rgb|rgba|hsl|hsla)\s*\([^\)]+\)')
 
-BUTTON_BLOCK_REGEX = re.compile(r'<(?:button|BaseButton|BrutalistButton)\b(?:(?:"[^"]*"|\'[^\']*\'|\{[^{}]*\}|[^>"\']))*>\s*(.*?)\s*</(?:button|BaseButton|BrutalistButton)>', re.DOTALL | re.IGNORECASE)
+BUTTON_BLOCK_REGEX = re.compile(
+    r'<(?:button|BaseButton|BrutalistButton|frnlButton)\b((?:"[^"]*"|\'[^\']*\'|\{[^{}]*\}|[^>"\'])*)>\s*(.*?)\s*</(?:button|BaseButton|BrutalistButton|frnlButton)>',
+    re.DOTALL | re.IGNORECASE,
+)
+SELF_CLOSING_BUTTON_REGEX = re.compile(
+    r'<(?:BaseButton|frnlButton)\b((?:"[^"]*"|\'[^\']*\'|\{[^{}]*\}|[^>"\'])*)/>',
+    re.DOTALL | re.IGNORECASE,
+)
+ALLOW_TEXT_OVERRIDE_REGEX = re.compile(r'\ballowTextLabel(?:\s*=\s*\{\s*true\s*\}|(?=\s|$|/))')
+INLINE_STRING_EXPR_REGEX = re.compile(r'\{\s*(?:[^}<>]*\?\s*)?[\'"`]([A-Za-z0-9][^\'"`]{0,60})[\'"`]')
 ICON_TAG_REGEX = re.compile(r'<([A-Z][A-Za-z0-9]+)\b[^>]*(?:size=|className=|strokeWidth=|fill=)[^>]*\s*/?>')
 REDUNDANT_SYMBOL_REGEX = re.compile(r'(?:[\'"`]|>)\s*([★☆✓✔✕✖\+])\s+[A-Za-z0-9]')
 
@@ -91,8 +100,19 @@ def validate_ui_and_themes(root_dir: Path) -> ChecklistResult:
                             suggestion="Import standard @skipo/ui component primitives."
                         ))
 
+            for m in SELF_CLOSING_BUTTON_REGEX.finditer(content):
+                attrs, line_no = m.group(1), content[:m.start()].count('\n') + 1
+                if ALLOW_TEXT_OVERRIDE_REGEX.search(attrs):
+                    violations.append(Violation(
+                        rule_id="button-text-label-override-warning", severity="warning",
+                        message="Button uses explicit allowTextLabel override. Default Skipo/Floks buttons must be icon-only with labels displayed in the middle of the bottom bar.",
+                        file_path=str(rel_path), line=line_no, snippet=m.group(0).strip().splitlines()[0][:100],
+                        suggestion="Remove allowTextLabel and rely on an icon with label/aria-label/BaseTooltip routed to the BottomStrip center unless inline text is strictly required."
+                    ))
+
             for m in BUTTON_BLOCK_REGEX.finditer(content):
-                b_body, line_no = m.group(1), content[:m.start()].count('\n') + 1
+                attrs, b_body, line_no = m.group(1), m.group(2), content[:m.start()].count('\n') + 1
+                has_text_override = bool(ALLOW_TEXT_OVERRIDE_REGEX.search(attrs))
                 icons, sym = ICON_TAG_REGEX.findall(b_body), REDUNDANT_SYMBOL_REGEX.search(b_body)
                 if icons and sym:
                     violations.append(Violation(
@@ -108,7 +128,26 @@ def validate_ui_and_themes(root_dir: Path) -> ChecklistResult:
                         file_path=str(rel_path), line=line_no, snippet=b_body.strip().splitlines()[0][:100],
                         suggestion="Ensure buttons contain at most one icon component for a singular action."
                     ))
-                txt_only = re.sub(r'\{[^{}]*\}', ' ', re.sub(r'<[^>]+>', ' ', b_body)).strip()
+                no_tags = re.sub(r'<[^>]+>', ' ', b_body)
+                txt_only = re.sub(r'\{[^{}]*\}', ' ', no_tags).strip()
+                has_static_text = bool(re.search(r'[A-Za-z0-9]', txt_only)) and not any(k in txt_only for k in ['=>', 'const ', 'return ', ';', '{'])
+                expr_strings = INLINE_STRING_EXPR_REGEX.findall(no_tags)
+                has_inline_text = has_static_text or bool(expr_strings)
+                if has_text_override:
+                    violations.append(Violation(
+                        rule_id="button-text-label-override-warning", severity="warning",
+                        message="Button uses explicit allowTextLabel override. Default Skipo/Floks buttons must be icon-only with labels displayed in the middle of the bottom bar.",
+                        file_path=str(rel_path), line=line_no, snippet=(b_body.strip().splitlines()[0] if b_body.strip() else m.group(0).strip().splitlines()[0])[:100],
+                        suggestion="Prefer an icon-only button with label/aria-label/BaseTooltip routed to the BottomStrip center whenever possible."
+                    ))
+                elif has_inline_text:
+                    preview = (txt_only if has_static_text else expr_strings[0]).strip()[:40]
+                    violations.append(Violation(
+                        rule_id="button-text-label-forbidden", severity="error",
+                        message=f"Button renders inline text label '{preview}'. Skipo/Floks buttons must be icon-only by default with labels displayed in the middle of the bottom bar.",
+                        file_path=str(rel_path), line=line_no, snippet=(b_body.strip().splitlines()[0] if b_body.strip() else preview)[:100],
+                        suggestion="Render an icon and move the text to label/aria-label/BaseTooltip (displayed in BottomStrip center), or pass allowTextLabel={true} if inline text is strictly required (emits warning)."
+                    ))
                 if not any(k in txt_only for k in ['=>', 'const ', 'return ', ';', '{']):
                     words = [w for w in txt_only.split() if re.search(r'^[a-zA-Z0-9]+$', w)]
                     if len(words) > 4:
