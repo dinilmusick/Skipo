@@ -1,6 +1,7 @@
 'use client';
 
 import { useCallback, useEffect, useState } from 'react';
+import { RefreshCw } from 'lucide-react';
 import { BaseBadge, BaseButton, BaseCard } from '@ultrst-armada/floks/ui';
 import { luthFetch } from '../../../../../libraries/client/luthAuthClient.js';
 
@@ -57,9 +58,7 @@ export default function AccountsTab() {
             Connections are provided by Kloks. New connections can be authorized from the workspace creation dialog.
           </p>
         </div>
-        <BaseButton type="button" size="sm" variant="secondary" onClick={() => { void reload(); }} disabled={loading}>
-          Refresh connections
-        </BaseButton>
+        <BaseButton type="button" size="sm" variant="secondary" label="Refresh connections" icon={<RefreshCw size={14} />} loading={loading} onClick={() => { void reload(); }} disabled={loading} />
       </div>
       {loading && <p role="status" style={{ margin: 0, fontSize: 11, color: 'var(--skipo-text-muted)' }}>Loading connections…</p>}
       {error && <p role="alert" style={{ margin: 0, fontSize: 11, color: 'var(--skipo-danger, #ef4444)' }}>{error}</p>}
