@@ -1,0 +1,141 @@
+name: Multi-Provider Runtime Certification
+
+on:
+  push:
+    branches: [main, feat/unified-multi-provider-bun-deployment]
+  pull_request:
+  workflow_dispatch:
+
+jobs:
+  certify-multi-provider:
+    name: Certify Cloudflare + Vercel + Railway (Bun)
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          ref: ${{ github.event.pull_request.head.sha || github.sha }}
+          persist-credentials: false
+
+      - uses: oven-sh/setup-bun@v2
+        with:
+          bun-version: "1.2.15"
+
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 22
+
+      - uses: actions/setup-python@v5
+        with:
+          python-version: "3.12"
+
+      - name: Install Skipo root dependencies
+        run: |
+          if [ -f bun.lock ]; then
+            bun install --frozen-lockfile
+          else
+            bun install
+          fi
+
+      - name: Scaffold fresh application fixture
+        run: python3 scripts/skipo_cli.py create MultiProviderFixture "$RUNNER_TEMP/mp-app"
+
+      - name: Install fixture dependencies with Bun
+        working-directory: ${{ runner.temp }}/mp-app
+        run: bun install
+
+      - name: Verify targets inspect, diagnose, plan, and idempotent generate
+        run: |
+          set -euo pipefail
+          bun bin/skipo.js targets inspect --project "$RUNNER_TEMP/mp-app" --json
+          bun bin/skipo.js targets diagnose --project "$RUNNER_TEMP/mp-app" --json
+          bun bin/skipo.js targets plan --project "$RUNNER_TEMP/mp-app" --json
+          bun bin/skipo.js targets generate --project "$RUNNER_TEMP/mp-app" --json
+          second_gen="$(bun bin/skipo.js targets generate --project "$RUNNER_TEMP/mp-app" --json)"
+          echo "$second_gen"
+          python3 -c '
+          import json, sys
+          data = json.loads(sys.argv[1])
+          assert data.get("ok") is True, data
+          assert data.get("changedCount", 0) == 0, f"Expected idempotent second pass, got {data}"
+          ' "$second_gen"
+
+      - name: Verify drift detection and self-healing repair
+        run: |
+          set -euo pipefail
+          echo "# drifted" >> "$RUNNER_TEMP/mp-app/wrangler.toml"
+          diag="$(bun bin/skipo.js targets diagnose --project "$RUNNER_TEMP/mp-app" --json || true)"
+          echo "$diag"
+          bun bin/skipo.js targets repair --project "$RUNNER_TEMP/mp-app" --json
+          bun bin/skipo.js targets diagnose --project "$RUNNER_TEMP/mp-app" --json
+
+      - name: Build all three provider targets
+        env:
+          APP_URL: https://skipo-cert.example.test
+        run: bun bin/skipo.js build --all --project "$RUNNER_TEMP/mp-app" --json
+
+      - name: Certify Cloudflare Worker bundle (no Node builtins + Fetch check)
+        working-directory: ${{ runner.temp }}/mp-app
+        run: |
+          set -euo pipefail
+          test -f dist/providers/cloudflare/worker.js
+          if grep -E "node:|from 'fs'|from 'path'|from 'http'|Bun\." dist/providers/cloudflare/worker.js; then
+            echo "ERROR: Cloudflare worker bundle contains forbidden Node/Bun runtime APIs"
+            exit 1
+          fi
+          bun -e '
+          import worker from "./dist/providers/cloudflare/worker.js";
+          const res = await worker.fetch(new Request("http://localhost/health"), {});
+          if (res.status !== 200) throw new Error("Cloudflare worker /health failed: " + res.status);
+          const body = await res.json();
+          console.log("Cloudflare /health:", body);
+          '
+
+      - name: Certify Vercel serverless adapter and static output
+        working-directory: ${{ runner.temp }}/mp-app
+        run: |
+          set -euo pipefail
+          test -f vercel.json
+          test -f api/\[...path\].js
+          test -f dist/client/index.html
+          node --input-type=module -e '
+          import { EventEmitter } from "node:events";
+          import handler from "./api/[...path].js";
+          const req = new EventEmitter();
+          req.method = "GET";
+          req.url = "/health";
+          req.headers = { host: "localhost:3000" };
+          let statusCode = 0;
+          let rawBody = "";
+          const res = {
+            statusCode: 200,
+            setHeader() {},
+            end(chunk) { statusCode = this.statusCode; rawBody += chunk ? String(chunk) : ""; }
+          };
+          await handler(req, res);
+          if (statusCode !== 200) throw new Error("Vercel handler /health failed: " + statusCode);
+          console.log("Vercel /health:", rawBody);
+          '
+
+      - name: Certify Railway Docker container build, /health, and graceful shutdown
+        working-directory: ${{ runner.temp }}/mp-app
+        run: |
+          set -euo pipefail
+          docker build -t skipo-railway-cert .
+          cid="$(docker run -d --rm -p 18080:8080 -e PORT=8080 skipo-railway-cert)"
+          trap 'docker rm -f "$cid" >/dev/null 2>&1 || true' EXIT
+          for i in $(seq 1 20); do
+            if curl -fsS http://127.0.0.1:18080/health; then
+              echo ""
+              echo "Railway container /health passed"
+              break
+            fi
+            sleep 1
+            if [ "$i" -eq 20 ]; then
+              docker logs "$cid" || true
+              exit 1
+            fi
+          done
+          docker stop -t 10 "$cid"
+
+      - name: Run full Skipo targets certify gate
+        run: bun bin/skipo.js targets certify --project "$RUNNER_TEMP/mp-app" --json
