@@ -212,7 +212,7 @@ const assets = {
 };
 
 const port = Number(process.env.PORT || 3000);
-const hostname = process.env.HOST || "0.0.0.0";
+const hostname = "0.0.0.0";
 
 const serveFn = (globalThis as any).Bun?.serve;
 if (typeof serveFn !== "function") {
