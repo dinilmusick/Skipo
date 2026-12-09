@@ -46,8 +46,8 @@ jobs:
       - uses: actions/setup-python@v5
         with:
           python-version: "3.11"
-      - uses: pnpm/action-setup@v4
+      - uses: oven-sh/setup-bun@v2
         with:
-          version: "10.33.0"
+          bun-version: "1.2.15"
       - name: Frozen install and compile generated service consumers
         run: node tests/verify-skipo-packed-services.mjs --full
