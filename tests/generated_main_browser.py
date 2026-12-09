@@ -1,4 +1,4 @@
-"""Exercise the production Node entrypoint and Vite bundle in a real browser."""
+"""Exercise the production Bun/Railway server entrypoint and Vite bundle in a real browser."""
 import os
 from pathlib import Path
 import subprocess
@@ -16,13 +16,13 @@ from selenium.webdriver.support.ui import WebDriverWait
 def run(app):
     origin = "http://127.0.0.1:4177"
     with subprocess.Popen(
-        ["node", "dist/providers/node/server.js"], cwd=app,
+        ["bun", "run", "dist/providers/railway/server.js"], cwd=app,
         env={**os.environ, "PORT": "4177"},
     ) as server:
         try:
             for _ in range(80):
                 if server.poll() is not None:
-                    raise RuntimeError(f"Node server exited with {server.returncode}")
+                    raise RuntimeError(f"Bun server exited with {server.returncode}")
                 try:
                     with urlopen(origin + "/health", timeout=1) as response:
                         if response.status == 200:
