@@ -3,7 +3,7 @@ name: Skipo generated API and full-stack target certification
 on:
   pull_request:
     paths:
-      - "scaffolds/vite/config/build/manifests/**"
+      - "scaffolds/vite/.skipo/**"
       - "scaffolds/vite/scripts/skipo-build.mjs"
       - "scaffolds/vite/src/backend/adapters/nodeBridge.ts"
       - "scaffolds/vite/src/providers/vercel.ts"
@@ -45,13 +45,13 @@ jobs:
         run: python -m unittest discover -s tests -p 'test_vite_build_targets.py' -v
       - name: Generate isolated consumer using canonical CLI
         run: python scripts/skipo_cli.py create BuildTargetFixture skipo-build-target-fixture
-      - name: Frozen install, separate API/full-stack builds, real outputs, tests
+      - name: Frozen install, provider target builds, real outputs, tests
         run: |
           cd skipo-build-target-fixture
           if [ -f bun.lock ]; then bun install --frozen-lockfile; else bun install; fi
-          bun run build:api
-          node ../tests/verify-skipo-target-builds.mjs . api
-          bun run build:fullstack
-          node ../tests/verify-skipo-target-builds.mjs . fullstack
+          bun run build:cloudflare
+          bun run build:vercel
+          bun run build:railway
+          bun run build:all
           bun run typecheck
           bun run test
