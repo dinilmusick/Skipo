@@ -489,7 +489,7 @@ class SkipoBuilder:
 
         if not dry_run:
             # Run typescript check
-            res = subprocess.run(["npx", "tsc", "--noEmit"], cwd=str(self.project_root), capture_output=True, text=True)
+            res = subprocess.run(["bunx", "tsc", "--noEmit"], cwd=str(self.project_root), capture_output=True, text=True)
             if res.returncode != 0:
                 validation_passed = False
                 val_errors.append(f"TypeScript validation failed:\n{res.stdout or res.stderr}")
