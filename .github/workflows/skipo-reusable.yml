@@ -28,10 +28,17 @@ jobs:
         uses: actions/setup-node@v4
         with:
           node-version: 22
+      - name: Setup Bun
+        if: inputs.operation == 'test'
+        uses: oven-sh/setup-bun@v2
+        with:
+          bun-version: "1.2.15"
       - name: Install application dependencies
         if: inputs.operation == 'test'
         run: |
-          if [ -f pnpm-lock.yaml ] || grep -q '"packageManager": "pnpm@' package.json 2>/dev/null; then
+          if [ -f bun.lock ] || grep -q '"packageManager": "bun@' package.json 2>/dev/null; then
+            bun install --frozen-lockfile || bun install
+          elif [ -f pnpm-lock.yaml ] || grep -q '"packageManager": "pnpm@' package.json 2>/dev/null; then
             corepack enable
             pnpm install --no-frozen-lockfile
           elif [ -f yarn.lock ]; then
