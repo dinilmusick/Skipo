@@ -65,8 +65,10 @@ class SkipoTargetBuildManifestTests(unittest.TestCase):
         fixture = REPO / "scaffolds" / "vite"
         package = json.loads((fixture / "package.json").read_text(encoding="utf-8"))
         self.assertEqual(package["scripts"]["build"], "bun scripts/skipo-build.mjs")
-        self.assertIn("--target api", package["scripts"]["build:api"])
-        self.assertIn("--target fullstack", package["scripts"]["build:fullstack"])
+        self.assertIn("--target cloudflare", package["scripts"]["build:cloudflare"])
+        self.assertIn("--target vercel", package["scripts"]["build:vercel"])
+        self.assertIn("--target railway", package["scripts"]["build:railway"])
+        self.assertIn("--target all", package["scripts"]["build:all"])
         with tempfile.TemporaryDirectory() as root:
             destination = Path(root) / "ManifestProbe"
             self.assertEqual(create_project("ManifestProbe", destination, "vite", False), 0)
