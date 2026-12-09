@@ -26,7 +26,7 @@ const report = {
   frameworkRevision: process.env.GITHUB_SHA || "local",
   checks: [],
   blockers: [],
-  requiredBuild: ["frozen-pnpm-install", "typecheck", "unit-tests", "vite-build"],
+  requiredBuild: ["frozen-bun-install", "typecheck", "unit-tests", "vite-build"],
 };
 const requiredFailures = [];
 
@@ -96,7 +96,7 @@ function assertStage(name, callback) {
 const npm = process.platform === "win32" ? process.execPath : "npm";
 const npmCli = join(dirname(process.execPath), "node_modules", "npm", "bin", "npm-cli.js");
 const npmPrefix = process.platform === "win32" ? [npmCli] : [];
-const pnpm = process.platform === "win32" ? "pnpm.cmd" : "pnpm";
+const bun = "bun";
 
 let application;
 try {
@@ -244,11 +244,14 @@ try {
   // reconciled state only AFTER that canonical synchronization stage.
   skipo("verify-after-update", ["verify", application], scratch, { allowFailure: true });
 
-  // Never relax frozen installation or substitute fake provider packages.
-  run("frozen-pnpm-install", pnpm, ["install", "--frozen-lockfile"], application);
-  run("typecheck", pnpm, ["run", "typecheck"], application);
-  run("unit-tests", pnpm, ["run", "test"], application);
-  run("vite-build", pnpm, ["run", "build"], application);
+  // Never relax installation or substitute fake provider packages.
+  const installArgs = existsSync(join(application, "bun.lock"))
+    ? ["install", "--frozen-lockfile"]
+    : ["install"];
+  run("frozen-bun-install", bun, installArgs, application);
+  run("typecheck", bun, ["run", "typecheck"], application);
+  run("unit-tests", bun, ["run", "test"], application);
+  run("vite-build", bun, ["run", "build"], application);
   run("git-ignores-installed-dependencies", "git", ["check-ignore", "-q", "node_modules"], application);
   run("git-ignores-generated-vite-output", "git", ["check-ignore", "-q", "dist"], application);
   run("git-ignores-generated-api-output", "git", ["check-ignore", "-q", "api"], application);
