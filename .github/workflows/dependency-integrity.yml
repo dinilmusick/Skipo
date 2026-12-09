@@ -1,4 +1,38 @@
 name: Downstream dependency integrity
 on:
   pull_request:
-    paths:\n      - 'package.json'\n      - '**/package.json'\n      - 'bun.lock'\n      - 'scaffolds/**'\n      - 'tests/**'\n      - '.github/workflows/dependency-integrity.yml'\n  workflow_dispatch:\n\npermissions:\n  contents: read\n\nconcurrency:\n  group: downstream-integrity-${{ github.workflow }}-${{ github.ref }}\n  cancel-in-progress: true\n\njobs:\n  install-build-test:\n    runs-on: ubuntu-latest\n    timeout-minutes: 60\n    steps:\n      - uses: actions/checkout@v4\n      - uses: oven-sh/setup-bun@v2\n        with:\n          bun-version: "1.2.15"\n      - name: Frozen dependency installation\n        run: bun install --frozen-lockfile\n      - name: Build\n        run: bun run build\n      - name: Install Python test runner\n        run: python3 -m pip install pytest\n      - name: Test\n        run: bun run test\n      - name: Typecheck\n        run: bun run typecheck\n
+    paths:
+      - 'package.json'
+      - '**/package.json'
+      - 'bun.lock'
+      - 'scaffolds/**'
+      - 'tests/**'
+      - '.github/workflows/dependency-integrity.yml'
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+concurrency:
+  group: downstream-integrity-${{ github.workflow }}-${{ github.ref }}
+  cancel-in-progress: true
+
+jobs:
+  install-build-test:
+    runs-on: ubuntu-latest
+    timeout-minutes: 60
+    steps:
+      - uses: actions/checkout@v4
+      - uses: oven-sh/setup-bun@v2
+        with:
+          bun-version: "1.2.15"
+      - name: Frozen dependency installation
+        run: bun install --frozen-lockfile
+      - name: Build
+        run: bun run build
+      - name: Install Python test runner
+        run: python3 -m pip install pytest
+      - name: Test
+        run: bun run test
+      - name: Typecheck
+        run: bun run typecheck
