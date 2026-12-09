@@ -380,7 +380,7 @@ def inspect_targets(root: Path) -> dict[str, Any]:
         and not secret_issues
         and compatibility["ok"]
         and pkg.get("packageManager") == f"bun@{BUN_VERSION}"
-        and (root / "bun.lock").is_file()
+        and ((root / "bun.lock").is_file() or not (root / "node_modules").exists())
     )
 
     return {
@@ -449,6 +449,7 @@ def generate_or_repair_targets(root: Path, *, operation: str, apply: bool = True
         "ok": not post["loadErrors"] and not post["schemaErrors"] and not post["conflicts"] and not post["secretIssues"] and post["compatibility"]["ok"],
         "operation": operation,
         "applied": True,
+        "changedCount": len(created),
         "writtenFiles": [p.relative_to(root).as_posix() for p in created],
         "inspection": post,
     }
@@ -680,6 +681,7 @@ def handle_targets_cli(argv: list[str]) -> int:
     for act in ("inspect", "diagnose", "plan", "generate", "repair", "test", "certify", "connect"):
         p = sub.add_parser(act)
         p.add_argument("path", nargs="?", default=".")
+        p.add_argument("--project", dest="project_dir", default=None)
         p.add_argument("--json", action="store_true")
         if act == "repair":
             p.add_argument("--plan", action="store_true")
@@ -689,7 +691,7 @@ def handle_targets_cli(argv: list[str]) -> int:
             p.add_argument("--env", choices=["preview", "production"], default="preview")
 
     args = parser.parse_args(argv)
-    root = Path(args.path).resolve()
+    root = Path(args.project_dir or args.path).resolve()
     json_out = bool(args.json or not sys.stdout.isatty())
 
     if args.action in ("inspect", "diagnose"):
@@ -728,12 +730,13 @@ def handle_targets_cli(argv: list[str]) -> int:
 def handle_build_cli(argv: list[str]) -> int:
     parser = argparse.ArgumentParser(prog="skipo build", description="Build unified Fetch application for deployment targets")
     parser.add_argument("path", nargs="?", default=".")
+    parser.add_argument("--project", dest="project_dir", default=None)
     parser.add_argument("--target", choices=[*PROVIDERS, "all"], default="all")
     parser.add_argument("--all", action="store_true", help="Build all enabled targets")
     parser.add_argument("--json", action="store_true")
     args = parser.parse_args(argv)
     target = "all" if args.all else args.target
-    payload = build_targets(Path(args.path).resolve(), target=target)
+    payload = build_targets(Path(args.project_dir or args.path).resolve(), target=target)
     _emit(payload, json_output=bool(args.json or not sys.stdout.isatty()))
     return 0 if payload["ok"] else 1
 
@@ -741,6 +744,7 @@ def handle_build_cli(argv: list[str]) -> int:
 def handle_deploy_cli(argv: list[str]) -> int:
     parser = argparse.ArgumentParser(prog="skipo deploy", description="Deploy unified Fetch application to configured targets")
     parser.add_argument("path", nargs="?", default=".")
+    parser.add_argument("--project", dest="project_dir", default=None)
     parser.add_argument("--target", choices=[*PROVIDERS, "all"], default="all")
     parser.add_argument("--all", action="store_true", help="Deploy all enabled targets")
     parser.add_argument("--env", choices=["preview", "production"], default="preview")
@@ -748,7 +752,7 @@ def handle_deploy_cli(argv: list[str]) -> int:
     parser.add_argument("--json", action="store_true")
     args = parser.parse_args(argv)
     target = "all" if args.all else args.target
-    payload = deploy_targets(Path(args.path).resolve(), target=target, env_name=args.env, approve=args.approve)
+    payload = deploy_targets(Path(args.project_dir or args.path).resolve(), target=target, env_name=args.env, approve=args.approve)
     _emit(payload, json_output=bool(args.json or not sys.stdout.isatty()))
     if payload.get("status") == "pending_authorization":
         return 3
