@@ -220,7 +220,7 @@ def validate_multi_target_build_spec(root_dir: Path) -> ChecklistResult:
                 severity="error",
                 message=f"Forbidden Express serverless entry '{bad_entry.relative_to(root_dir)}' detected. Dual-backend Express layers violate Law L8.",
                 file_path=str(bad_entry.relative_to(root_dir)),
-                suggestion="Delete Express serverless layer and route Vercel api/index.js through universal 'src/backend/adapters/httpsAdapter.ts' via nodeBridge."
+                suggestion="Delete Express serverless layer and route Vercel api/index.js through universal 'src/app.ts' via nodeRequestAdapter."
             ))
 
     # 2.3.1 Ban on Express in server.ts (Law L8: ExpressLayers(a) = ∅)
@@ -401,9 +401,9 @@ def validate_multi_target_build_spec(root_dir: Path) -> ChecklistResult:
             violations.append(Violation(
                 rule_id="wrangler-missing-build-command",
                 severity="error",
-                message="wrangler.toml is missing [build] command = 'npm run build'. Direct wrangler deploy will fail if worker bundle is not yet built.",
+                message="wrangler.toml is missing [build] command = 'bun run build'. Direct wrangler deploy will fail if worker bundle is not yet built.",
                 file_path="wrangler.toml",
-                suggestion="Add '[build]\\ncommand = \"npm run build\"' to wrangler.toml."
+                suggestion="Add '[build]\\ncommand = \"bun run build\"' to wrangler.toml."
             ))
         if "[assets]" not in w_text:
             violations.append(Violation(
@@ -484,7 +484,7 @@ def validate_multi_target_build_spec(root_dir: Path) -> ChecklistResult:
                     severity="error",
                     message="package.json missing required build script 'build'.",
                     file_path="package.json",
-                    suggestion="Add '\"build\": \"node scripts/skipo-build.cjs\"' to package.json."
+                    suggestion="Add '\"build\": \"bun scripts/skipo-build.mjs\"' to package.json."
                 ))
             if "dev" not in scripts:
                 violations.append(Violation(
@@ -492,7 +492,7 @@ def validate_multi_target_build_spec(root_dir: Path) -> ChecklistResult:
                     severity="error",
                     message="package.json missing required dev script 'dev'.",
                     file_path="package.json",
-                    suggestion="Add '\"dev\": \"tsx server.ts\"' to package.json."
+                    suggestion="Add '\"dev\": \"bun run server.ts\"' to package.json."
                 ))
 
             # 9. Framework Anti-Hallucination (Ban 'next' in Vite-based apps)
