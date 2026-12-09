@@ -7,7 +7,6 @@ from pathlib import Path
 ROOT = Path(__file__).resolve().parents[1]
 sys.path.insert(0, str(ROOT / "scripts"))
 
-import generate_provider_packaging as gpp  # noqa: E402
 import skipo_targets as st  # noqa: E402
 
 
@@ -35,8 +34,9 @@ def _seed_minimal_app(app_dir: Path) -> None:
 
 def test_generate_and_idempotency(tmp_path: Path) -> None:
     _seed_minimal_app(tmp_path)
-    first = gpp.generate_all(tmp_path)
+    first = st.generate_or_repair_targets(tmp_path, operation="targets.generate", apply=True)
     assert first["ok"] is True
+    assert first["changedCount"] > 0
     assert (tmp_path / ".skipo" / "deployment.json").is_file()
     assert (tmp_path / ".skipo" / "deployment-provenance.json").is_file()
     assert (tmp_path / "src" / "app.ts").is_file()
@@ -47,11 +47,11 @@ def test_generate_and_idempotency(tmp_path: Path) -> None:
     assert (tmp_path / "Dockerfile").is_file()
     assert (tmp_path / "railway.toml").is_file()
 
-    second = gpp.generate_all(tmp_path)
+    second = st.generate_or_repair_targets(tmp_path, operation="targets.generate", apply=True)
     assert second["ok"] is True
     assert second["changedCount"] == 0
 
-    diag = st.diagnose_targets(tmp_path)
+    diag = st.inspect_targets(tmp_path)
     assert diag["ok"] is True
 
 
@@ -71,16 +71,18 @@ def test_legacy_skipo_providers_migration(tmp_path: Path) -> None:
         ),
         encoding="utf-8",
     )
-    res = gpp.generate_all(tmp_path)
+    res = st.generate_or_repair_targets(tmp_path, operation="targets.generate", apply=True)
     assert res["ok"] is True
     manifest = json.loads((tmp_path / ".skipo" / "deployment.json").read_text(encoding="utf-8"))
     assert manifest["application"]["name"] == "legacy-app"
     assert manifest["targets"]["railway"]["port"] == 9090
+    assert manifest["provenance"]["migratedFrom"] == "skipo.providers.json"
+    assert not (tmp_path / "skipo.providers.json").exists()
 
 
 def test_self_healing_repair_and_user_owned_protection(tmp_path: Path) -> None:
     _seed_minimal_app(tmp_path)
-    gpp.generate_all(tmp_path)
+    st.generate_or_repair_targets(tmp_path, operation="targets.generate", apply=True)
 
     # Drift a Skipo-owned file
     wrangler = tmp_path / "wrangler.toml"
@@ -91,33 +93,34 @@ def test_self_healing_repair_and_user_owned_protection(tmp_path: Path) -> None:
     custom_app = app_ts.read_text(encoding="utf-8") + "\n// user customization\n"
     app_ts.write_text(custom_app, encoding="utf-8")
 
-    diag = st.diagnose_targets(tmp_path)
+    diag = st.inspect_targets(tmp_path)
     assert diag["ok"] is False
 
-    repaired = st.repair_targets(tmp_path, force=False)
-    assert "wrangler.toml" in repaired.get("repaired", [])
+    repaired = st.generate_or_repair_targets(tmp_path, operation="targets.repair", apply=True)
+    assert "wrangler.toml" in repaired.get("writtenFiles", [])
     assert "# drift" not in wrangler.read_text(encoding="utf-8")
-    # User-owned file must NOT be silently overwritten without --force
+    # User-owned file must NOT be silently overwritten
     assert "// user customization" in app_ts.read_text(encoding="utf-8")
 
 
 def test_runtime_compatibility_checks(tmp_path: Path) -> None:
     _seed_minimal_app(tmp_path)
-    gpp.generate_all(tmp_path)
+    st.generate_or_repair_targets(tmp_path, operation="targets.generate", apply=True)
 
     # Inject forbidden node:fs into shared backend code
     bad_file = tmp_path / "src" / "backend" / "badModule.ts"
     bad_file.write_text("import fs from 'node:fs';\nexport const x = fs;\n", encoding="utf-8")
 
-    compat = st.check_runtime_compatibility(tmp_path)
+    manifest, _ = st.load_manifest(tmp_path)
+    compat = st.check_runtime_compatibility(tmp_path, manifest)
     assert compat["ok"] is False
-    assert any("badModule.ts" in issue["file"] for issue in compat["issues"])
+    assert any("badModule.ts" in issue["path"] for issue in compat["findings"])
 
 
 def test_production_deploy_requires_explicit_approval(tmp_path: Path) -> None:
     _seed_minimal_app(tmp_path)
-    gpp.generate_all(tmp_path)
+    st.generate_or_repair_targets(tmp_path, operation="targets.generate", apply=True)
 
-    res = st.deploy_targets(tmp_path, targets=["cloudflare"], environment="production", approve=False)
+    res = st.deploy_targets(tmp_path, target="cloudflare", env_name="production", approve=False)
     assert res["status"] == "pending_authorization"
     assert res["ok"] is False
