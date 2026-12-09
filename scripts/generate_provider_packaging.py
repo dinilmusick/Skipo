@@ -637,13 +637,33 @@ def generate_provider_packaging(target: Path, app_name: str = "SkipoApp") -> lis
     legacy_providers = target / "skipo.providers.json"
     deployment_path = target / ".skipo" / "deployment.json"
     migrated_from = None
+    legacy_data: dict[str, Any] = {}
     if legacy_providers.is_file() and not deployment_path.is_file():
         migrated_from = "skipo.providers.json"
+        try:
+            parsed = json.loads(legacy_providers.read_text(encoding="utf-8"))
+            if isinstance(parsed, dict):
+                legacy_data = parsed
+        except Exception:
+            legacy_data = {}
 
     if deployment_path.is_file():
         manifest = json.loads(deployment_path.read_text(encoding="utf-8"))
     else:
-        manifest = build_deployment_manifest(app_name, migrated_from=migrated_from)
+        effective_name = str(legacy_data.get("appName") or app_name)
+        manifest = build_deployment_manifest(effective_name, migrated_from=migrated_from)
+        if isinstance(legacy_data.get("clientOutDir"), str) and legacy_data["clientOutDir"].strip():
+            manifest["build"]["clientOutDir"] = legacy_data["clientOutDir"].strip()
+        legacy_p = legacy_data.get("providers") if isinstance(legacy_data.get("providers"), dict) else {}
+        for pname in ("cloudflare", "vercel", "railway"):
+            if isinstance(legacy_p.get(pname), dict):
+                p_cfg = legacy_p[pname]
+                if isinstance(p_cfg.get("enabled"), bool):
+                    manifest["targets"][pname]["enabled"] = p_cfg["enabled"]
+                if pname == "cloudflare" and isinstance(p_cfg.get("compatibilityDate"), str):
+                    manifest["targets"]["cloudflare"]["compatibilityDate"] = p_cfg["compatibilityDate"]
+                if pname == "railway" and isinstance(p_cfg.get("port"), int):
+                    manifest["targets"]["railway"]["port"] = p_cfg["port"]
         deployment_path.parent.mkdir(parents=True, exist_ok=True)
         deployment_text = json.dumps(manifest, indent=2) + "\n"
         deployment_path.write_text(deployment_text, encoding="utf-8", newline="\n")
