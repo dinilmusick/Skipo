@@ -78,7 +78,7 @@ jobs:
         run: |
           set -euo pipefail
           test -f dist/providers/cloudflare/worker.js
-          if grep -E "node:|from 'fs'|from 'path'|from 'http'|Bun\." dist/providers/cloudflare/worker.js; then
+          if grep -E "from ['\"](node:|fs|path|http)|Bun\." dist/providers/cloudflare/worker.js; then
             echo "ERROR: Cloudflare worker bundle contains forbidden Node/Bun runtime APIs"
             exit 1
           fi
