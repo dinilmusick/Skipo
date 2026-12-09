@@ -139,7 +139,8 @@ try {
   skipo("create-new-app", ["create", "IndependentLab", application], scratch);
   assertStage("created-valid-app", () => {
     assert.ok(existsSync(join(application, ".skipo", "project.json")));
-    assert.ok(existsSync(join(application, "pnpm-lock.yaml")));
+    assert.ok(!existsSync(join(application, "pnpm-lock.yaml")));
+    assert.match(JSON.parse(content(join(application, "package.json"))).packageManager || "", /^bun@/);
     const ignore = content(join(application, ".gitignore"));
     assert.match(ignore, /node_modules\//);
     assert.match(ignore, /\/dist\//);
