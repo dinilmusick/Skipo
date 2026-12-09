@@ -91,6 +91,7 @@ def compatible(spec: str, installed: str) -> bool:
     return True
 
 def _read_jsonc(path: Path) -> dict:
+    """Parse a Bun text lockfile (JSONC with comments and trailing commas)."""
     text = path.read_text(encoding='utf-8')
     out, i, n, in_str = [], 0, len(text), False
     while i < n:
