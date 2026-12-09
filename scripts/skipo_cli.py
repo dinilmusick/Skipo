@@ -160,7 +160,7 @@ def _populate_create_project(name: str, target: Path, framework: str) -> int:
     source = SCAFFOLDS / framework
     target.mkdir(parents=True, exist_ok=True)
     for item in source.iterdir():
-        if item.name in {".git", ".skipo", ".npmignore", "skipo-gitignore.template", "node_modules", "dist"}:
+        if item.name in {".git", ".skipo", ".npmignore", "skipo-gitignore.template", "node_modules", "dist", "pnpm-lock.yaml"}:
             continue
         dest = target / item.name
         shutil.copytree(item, dest) if item.is_dir() else shutil.copy2(item, dest)
@@ -204,10 +204,6 @@ def _populate_create_project(name: str, target: Path, framework: str) -> int:
         print(json.dumps({"ok": False, "operation": "create", "error":
                           "Canonical shell reconciliation failed", "shell": shell}, indent=2))
         return 1
-    from generate_provider_packaging import generate_provider_packaging
-    generate_provider_packaging(target, name)
-    from generate_provider_packaging import generate_provider_packaging
-    generate_provider_packaging(target, name)
     from generate_provider_packaging import generate_provider_packaging
     generate_provider_packaging(target, name)
     # A fresh scaffold starts at the installed framework version. Record
