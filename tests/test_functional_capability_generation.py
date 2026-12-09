@@ -62,5 +62,6 @@ def test_create_only_supports_vite(tmp_path):
     assert result.returncode == 0, result.stdout + result.stderr
     assert json.loads(result.stdout)['framework'] == 'vite'
     assert (generated / 'vite.config.ts').is_file()
-    assert (generated / 'bun.lock').is_file()
+    assert not (generated / 'pnpm-lock.yaml').exists()
+    assert json.loads((generated / 'package.json').read_text())['packageManager'].startswith('bun@')
     assert not list(generated.glob('next.config.*'))
