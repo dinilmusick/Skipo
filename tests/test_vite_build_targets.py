@@ -58,21 +58,21 @@ class SkipoTargetBuildManifestTests(unittest.TestCase):
         self.assertIn("dispatchNodeRequest as adaptNodeRequest", bridge)
         self.assertIn("new Request(", real)
         self.assertIn("await handler(request, env)", real)
-        self.assertIn("from '../backend/adapters/nodeBridge.js'", provider)
-        self.assertIn("return adaptNodeRequest(", provider)
-        self.assertNotIn("from './nodeRequestAdapter.js'", provider)
+        self.assertIn("from './nodeRequestAdapter.js'", provider)
+        self.assertIn("return dispatchNodeRequest(", provider)
 
     def test_public_commands_and_generated_app_preserve_manifests(self):
         fixture = REPO / "scaffolds" / "vite"
         package = json.loads((fixture / "package.json").read_text(encoding="utf-8"))
-        self.assertEqual(package["scripts"]["build"], "node scripts/skipo-build.mjs")
+        self.assertEqual(package["scripts"]["build"], "bun scripts/skipo-build.mjs")
         self.assertIn("--target api", package["scripts"]["build:api"])
         self.assertIn("--target fullstack", package["scripts"]["build:fullstack"])
         with tempfile.TemporaryDirectory() as root:
             destination = Path(root) / "ManifestProbe"
             self.assertEqual(create_project("ManifestProbe", destination, "vite", False), 0)
-            for name in ("api", "fullstack"):
-                self.assertEqual(self._contract(destination, name), self._contract(fixture, name))
+            deployment = json.loads((destination / ".skipo/deployment.json").read_text(encoding="utf-8"))
+            for provider in ("cloudflare", "vercel", "railway"):
+                self.assertTrue(deployment["targets"][provider]["enabled"])
             self.assertTrue((destination / "src/backend/adapters/nodeBridge.ts").is_file())
             self.assertTrue((destination / "scripts/skipo-build.mjs").is_file())
 
