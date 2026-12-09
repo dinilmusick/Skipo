@@ -75,7 +75,8 @@ class SkipoTargetBuildManifestTests(unittest.TestCase):
             deployment = json.loads((destination / ".skipo/deployment.json").read_text(encoding="utf-8"))
             for provider in ("cloudflare", "vercel", "railway"):
                 self.assertTrue(deployment["targets"][provider]["enabled"])
-            self.assertTrue((destination / "src/backend/adapters/nodeBridge.ts").is_file())
+            self.assertTrue((destination / "src/providers/nodeRequestAdapter.ts").is_file())
+            self.assertTrue((destination / "src/providers/railway.ts").is_file())
             self.assertTrue((destination / "scripts/skipo-build.mjs").is_file())
 
 
