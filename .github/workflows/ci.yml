@@ -2,7 +2,7 @@ name: Skipo CI
 
 on:
   push:
-    branches: [main, feat/canonical-luth-auth-consolidation, feat/canonical-environment-constraint]
+    branches: [main, feat/unified-multi-provider-bun-deployment, feat/canonical-luth-auth-consolidation, feat/canonical-environment-constraint]
   pull_request:
   workflow_dispatch:
 
@@ -19,18 +19,24 @@ jobs:
         run: |
           set -euo pipefail
           test "$(git rev-parse HEAD)" = "${{ github.event.pull_request.head.sha || github.sha }}"
-          sha256sum package.json packages/skipo/package.json pnpm-lock.yaml
-      - uses: pnpm/action-setup@v4
+          sha256sum package.json packages/skipo/package.json
+          if [ -f bun.lock ]; then sha256sum bun.lock; fi
+      - uses: oven-sh/setup-bun@v2
         with:
-          version: 10.33.0
+          bun-version: "1.2.15"
       - uses: actions/setup-node@v4
         with:
           node-version: 22
-          cache: pnpm
       - uses: actions/setup-python@v5
         with:
           python-version: "3.12"
-      - run: pnpm install --frozen-lockfile
+      - name: Install dependencies with Bun
+        run: |
+          if [ -f bun.lock ]; then
+            bun install --frozen-lockfile
+          else
+            bun install
+          fi
       - name: Guard explicit Skipo publishing authority and immutable version
         run: node scripts/verify-publish-workflow.mjs
       - run: python checklists/test_lockfile_contract.py
@@ -47,7 +53,7 @@ jobs:
       - run: bash tests/smoke_published_cli.sh
       - name: Verify idempotent page/tab CLI and atomic rollback
         run: python -m pytest -q --import-mode=importlib tests/test_page_command_reconciliation.py
-      - run: python -m compileall -q scripts/skipo_builder.py checklists/24_capability_architecture.py
+      - run: python -m compileall -q scripts/skipo_builder.py checklists/24_capability_architecture.py scripts/skipo_targets.py scripts/generate_provider_packaging.py
       - name: Independently verify all reconciled architectural engines
         run: |
           python -m pytest -q --import-mode=importlib \
@@ -60,19 +66,21 @@ jobs:
             tests/test_environment_governance_v2.py \
             tests/test_functional_capability_generation.py \
             tests/conformance_test.py \
-            tests/test_skipo_required_test_gates.py
-          node --test tests/semantic_architecture_analyzer.test.cjs
+            tests/test_skipo_required_test_gates.py \
+            tests/test_multi_provider_deployment.py \
+            tests/test_bun_migration.py
+          bun test tests/semantic_architecture_analyzer.test.cjs
       - name: Prove generated Vite capability contracts
         run: |
           app="$(mktemp -d)"
           python3 scripts/skipo_cli.py create CanonicalFixture "$app"
-          (cd "$app" && node --test tests/canonical-capabilities.test.cjs)
+          (cd "$app" && bun test tests/canonical-capabilities.test.cjs)
           rm -rf "$app"
-      - run: pnpm test
-      - run: pnpm run capability:architecture
-      - run: pnpm typecheck
-      - run: pnpm build
-      - run: pnpm validate
+      - run: bun run test
+      - run: bun run capability:architecture
+      - run: bun run typecheck
+      - run: bun run build
+      - run: bun run validate
       - name: Verify public Skipo npm archive and first unused patch version
         run: node scripts/verify-public-npm-artifact.mjs packages/skipo/package.json 1.3.0
       - name: Pack independently verifiable Skipo release candidate
@@ -91,7 +99,7 @@ jobs:
           if-no-files-found: warn
 
   generated-applications:
-    name: Generated Vite install / test / build
+    name: Generated Vite install / test / build (Bun)
     runs-on: ubuntu-latest
     steps:
       - uses: actions/checkout@v4
@@ -103,10 +111,10 @@ jobs:
         run: |
           set -euo pipefail
           test "$(git rev-parse HEAD)" = "${{ github.event.pull_request.head.sha || github.sha }}"
-          sha256sum package.json packages/skipo/package.json pnpm-lock.yaml
-      - uses: pnpm/action-setup@v4
+          sha256sum package.json packages/skipo/package.json
+      - uses: oven-sh/setup-bun@v2
         with:
-          version: 10.33.0
+          bun-version: "1.2.15"
       - uses: actions/setup-node@v4
         with:
           node-version: 22
@@ -119,25 +127,25 @@ jobs:
         run: |
           python3 scripts/skipo_cli.py native-peer add --target desktop --project "$RUNNER_TEMP/skipo-application"
           python3 scripts/skipo_cli.py native-peer check --target desktop --project "$RUNNER_TEMP/skipo-application"
-      - name: Install exact published Kloks and Floks artifacts
+      - name: Install dependencies with Bun
         working-directory: ${{ runner.temp }}/skipo-application
-        run: pnpm install --frozen-lockfile
+        run: bun install
       - name: Add a named tab through the public command
-        run: node bin/skipo.js add main tab Mixer "$RUNNER_TEMP/skipo-application"
+        run: bun bin/skipo.js add main tab Mixer "$RUNNER_TEMP/skipo-application"
       - name: Typecheck generated app
         working-directory: ${{ runner.temp }}/skipo-application
-        run: pnpm run typecheck
+        run: bun run typecheck
       - name: Lint generated app
         working-directory: ${{ runner.temp }}/skipo-application
-        run: pnpm run lint
+        run: bun run lint
       - name: Exercise functional provider and workspace contracts
         working-directory: ${{ runner.temp }}/skipo-application
-        run: pnpm run test
-      - name: Produce real application build
+        run: bun run test
+      - name: Produce real multi-provider application build
         working-directory: ${{ runner.temp }}/skipo-application
         env:
           APP_URL: https://skipo-ci.example.test
-        run: pnpm run build
+        run: bun run build
       - name: Plan and prepare isolated native shells from canonical generated app
         run: |
           python3 scripts/skipo_cli.py package plan --target desktop --project "$RUNNER_TEMP/skipo-application" --bundle-id com.example.canonical --app-name CanonicalFixture --backend static

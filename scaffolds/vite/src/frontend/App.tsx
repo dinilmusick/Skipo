@@ -26,7 +26,7 @@ function AuthenticatedApplication({ auth, universalUi }: {
   const activeUi = universalUi ?? discoveredUi;
 
   return <>
-    <UiSessionControls request={luthFetch} />
+    <UiSessionControls request={luthFetch as typeof fetch} />
     {!workspace ? <WorkspacesPage
       currentUser={auth.user ? { id: auth.user.id, email: auth.user.email, name: auth.user.name } : null}
       onSelectWorkspace={selected => {

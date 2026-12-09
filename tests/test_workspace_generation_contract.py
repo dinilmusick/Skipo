@@ -23,8 +23,11 @@ def managed_digest(app: Path):
         "src/frontend/components/gates/WorkspaceGate.tsx",
         "src/frontend/App.tsx",
         ".env.example",
-        "config/build/manifests/api.json",
-        "config/build/manifests/fullstack.json",
+        ".skipo/deployment.json",
+        "wrangler.toml",
+        "vercel.json",
+        "Dockerfile",
+        "railway.toml",
     ]
     return {path: hashlib.sha256((app / path).read_bytes()).hexdigest() for path in paths}
 
@@ -42,6 +45,9 @@ def test_create_and_double_update_preserve_workspace_contract(tmp_path):
         assert updated.returncode == 0, f"update {index + 1}: {updated.stdout} {updated.stderr}"
     assert managed_digest(app) == first
     assert (app / "src/frontend/pages/main/tabRegistry.tsx").is_file()
+    deployment = json.loads((app / ".skipo/deployment.json").read_text())
+    for provider in ("cloudflare", "vercel", "railway"):
+        assert deployment["targets"][provider]["enabled"] is True
 
 
 def test_node_worker_share_authenticated_fetch_and_no_google_sdk():
@@ -55,9 +61,3 @@ def test_node_worker_share_authenticated_fetch_and_no_google_sdk():
         for forbidden in ("googleapis", "@google-cloud", "GoogleDriveWorkspaceService",
                           "GOOGLE_DRIVE_CLIENT_SECRET", "oauthNonceCookie"):
             assert forbidden not in source
-    manifests = [
-        json.loads((root / "config/build/manifests" / f"{name}.json").read_text())
-        for name in ("api", "fullstack")
-    ]
-    assert all(any(p["name"] == "cloudflare" for p in m["providers"]) for m in manifests)
-    assert any(p["name"] == "node" for p in manifests[1]["providers"])

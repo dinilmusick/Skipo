@@ -1,0 +1,93 @@
+name: Deploy Multi-Provider Targets
+
+on:
+  workflow_dispatch:
+    inputs:
+      target:
+        description: Deployment target (cloudflare, vercel, railway, all)
+        required: true
+        default: all
+        type: choice
+        options:
+          - all
+          - cloudflare
+          - vercel
+          - railway
+      environment:
+        description: Deployment environment
+        required: true
+        default: preview
+        type: choice
+        options:
+          - preview
+          - production
+      project_path:
+        description: Application path relative to repo root
+        required: false
+        default: "."
+      approve_production:
+        description: Explicit approval required for production deployments
+        type: boolean
+        required: false
+        default: false
+
+jobs:
+  deploy:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          persist-credentials: false
+
+      - uses: oven-sh/setup-bun@v2
+        with:
+          bun-version: "1.2.15"
+
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 22
+
+      - uses: actions/setup-python@v5
+        with:
+          python-version: "3.12"
+
+      - name: Install dependencies
+        working-directory: ${{ inputs.project_path }}
+        run: |
+          if [ -f bun.lock ]; then
+            bun install --frozen-lockfile
+          else
+            bun install
+          fi
+
+      - name: Certify target configuration before deployment
+        run: bun bin/skipo.js targets certify --project "${{ inputs.project_path }}" --json
+
+      - name: Build target(s)
+        run: |
+          set -euo pipefail
+          if [ "${{ inputs.target }}" = "all" ]; then
+            bun bin/skipo.js build --all --project "${{ inputs.project_path }}" --json
+          else
+            bun bin/skipo.js build --target "${{ inputs.target }}" --project "${{ inputs.project_path }}" --json
+          fi
+
+      - name: Execute deployment lifecycle
+        env:
+          CLOUDFLARE_API_TOKEN: ${{ secrets.CLOUDFLARE_API_TOKEN }}
+          CLOUDFLARE_ACCOUNT_ID: ${{ secrets.CLOUDFLARE_ACCOUNT_ID }}
+          VERCEL_TOKEN: ${{ secrets.VERCEL_TOKEN }}
+          VERCEL_ORG_ID: ${{ secrets.VERCEL_ORG_ID }}
+          VERCEL_PROJECT_ID: ${{ secrets.VERCEL_PROJECT_ID }}
+          RAILWAY_TOKEN: ${{ secrets.RAILWAY_TOKEN }}
+        run: |
+          set -euo pipefail
+          APPROVE_FLAG=""
+          if [ "${{ inputs.approve_production }}" = "true" ]; then
+            APPROVE_FLAG="--approve"
+          fi
+          if [ "${{ inputs.target }}" = "all" ]; then
+            bun bin/skipo.js deploy --all --env "${{ inputs.environment }}" --project "${{ inputs.project_path }}" $APPROVE_FLAG --json
+          else
+            bun bin/skipo.js deploy --target "${{ inputs.target }}" --env "${{ inputs.environment }}" --project "${{ inputs.project_path }}" $APPROVE_FLAG --json
+          fi

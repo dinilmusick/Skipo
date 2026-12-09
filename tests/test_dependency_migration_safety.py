@@ -327,10 +327,36 @@ def test_migration_requires_both_provider_and_application_ownership(tmp_path):
 
 def test_mixed_or_unsupported_lockfiles_block_migrations(tmp_path):
     root = fixture(tmp_path, staged_migrations())
-    (root / 'bun.lock').touch()
+    (root / 'bun.lockb').touch()
     assert 'exactly one supported lockfile' in str(plan_dependency_migrations(root)['errors'])
     (root / 'package-lock.json').unlink()
     assert 'Unsupported lockfile' in str(plan_dependency_migrations(root)['errors'])
+
+
+def test_bun_lock_is_a_single_supported_lockfile(tmp_path):
+    root = fixture(tmp_path, staged_migrations())
+    pkg = json.loads((root / 'package.json').read_text())
+    deps = pkg.get('dependencies', {})
+    (root / 'package-lock.json').unlink()
+    bun_lock_lines = [
+        '{',
+        '  "lockfileVersion": 1,',
+        '  "workspaces": {',
+        '    "": {',
+        f'      "dependencies": {json.dumps(deps)},',
+        '    },',
+        '  },',
+        '  "packages": {',
+    ]
+    for dep_name in deps:
+        ver = json.loads((root / 'node_modules' / dep_name / 'package.json').read_text())['version']
+        bun_lock_lines.append(f'    {json.dumps(dep_name)}: [{json.dumps(f"{dep_name}@{ver}")}, "", {{}}, "sha512-test"],')
+    bun_lock_lines.extend(['  },', '}'])
+    (root / 'bun.lock').write_text('\n'.join(bun_lock_lines) + '\n')
+    plan = plan_dependency_migrations(root)
+    assert plan['ok'], plan['errors']
+    assert plan['integrity']['lockfile'] == 'bun.lock'
+    assert execute_dependency_migrations(root, plan)['ok']
 
 
 def test_npm_shrinkwrap_is_a_single_supported_lockfile(tmp_path):

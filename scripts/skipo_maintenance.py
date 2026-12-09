@@ -67,6 +67,7 @@ def inspect(root: Path, environment: dict[str, str | None] | None = None,
 
     if environment is None:
         environment = {
+            "bun": _command_version(["bun", "--version"]),
             "node": _command_version(["node", "--version"]),
             "pnpm": _command_version(["pnpm", "--version"]),
             "npm": _command_version(["npm", "--version"]),
@@ -103,7 +104,7 @@ def inspect(root: Path, environment: dict[str, str | None] | None = None,
         "package_error": package_error,
         "git_dirty": bool(git_status.strip()),
         "git_status": sorted(line for line in git_status.splitlines() if line.strip()),
-        "lockfile": next((name for name in ("pnpm-lock.yaml", "yarn.lock", "package-lock.json") if (root / name).exists()), None),
+        "lockfile": next((name for name in ("bun.lock", "bun.lockb", "pnpm-lock.yaml", "yarn.lock", "package-lock.json") if (root / name).exists()), None),
         "capability_state": cap_state,
         "generated_drift": sorted(generated_drift, key=lambda item: item["path"]),
         "environment": dict(sorted(environment.items())),
@@ -214,8 +215,8 @@ def build_plan(root: Path, framework_version: str,
     if not environment_plan.get("ok", False):
         errors.extend(environment_plan.get("errors", []))
 
-    expected_lockfile = contract.get("environment", {}).get("lockfile", "package-lock.json")
-    present_lockfiles = [name for name in ("pnpm-lock.yaml", "yarn.lock", "package-lock.json") if (root / name).exists()]
+    expected_lockfile = contract.get("environment", {}).get("lockfile", "bun.lock")
+    present_lockfiles = [name for name in ("bun.lock", "bun.lockb", "pnpm-lock.yaml", "yarn.lock", "package-lock.json") if (root / name).exists()]
     unexpected_lockfiles = sorted(name for name in present_lockfiles if name != expected_lockfile)
     if unexpected_lockfiles:
         errors.append("Conflicting lockfiles must be resolved manually: " + ", ".join(unexpected_lockfiles))
@@ -255,8 +256,12 @@ def _write_json(path: Path, value: Any) -> None:
 def _run_lockfile_sync(root: Path, package: dict[str, Any]) -> dict[str, Any]:
     manager = package.get("packageManager", "").split("@", 1)[0]
     if not manager:
-        manager = "pnpm" if (root / "pnpm-lock.yaml").exists() else ("yarn" if (root / "yarn.lock").exists() else "npm")
+        manager = (
+            "bun" if ((root / "bun.lock").exists() or (root / "bun.lockb").exists())
+            else ("pnpm" if (root / "pnpm-lock.yaml").exists() else ("yarn" if (root / "yarn.lock").exists() else "npm"))
+        )
     commands = {
+        "bun": ["bun", "install", "--lockfile-only"],
         "pnpm": ["pnpm", "install", "--lockfile-only", "--ignore-scripts"],
         "npm": ["npm", "install", "--package-lock-only", "--ignore-scripts"],
         "yarn": ["yarn", "install", "--mode=update-lockfile"],

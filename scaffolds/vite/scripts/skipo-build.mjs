@@ -1,5 +1,5 @@
-#!/usr/bin/env node
-/** Deterministic provider build; config/build/manifests are executable inputs. */
+#!/usr/bin/env bun
+/** Deterministic provider build from .skipo/deployment.json (or legacy config/build/manifests). */
 import { spawnSync } from "node:child_process";
 import { mkdirSync, existsSync, readFileSync } from "node:fs";
 import { resolve, relative, dirname, sep } from "node:path";
@@ -8,23 +8,18 @@ const root = process.cwd();
 const options = process.argv.slice(2);
 const targetAt = options.indexOf("--target");
 if (options.length && (targetAt !== 0 || options.length !== 2)) {
-  throw new Error("Usage: skipo-build.mjs [--target api|fullstack]");
+  throw new Error("Usage: skipo-build.mjs [--target all|fullstack|api|cloudflare|vercel|railway]");
 }
-const target = targetAt === -1 ? "fullstack" : options[1];
-if (!["fullstack", "api"].includes(target)) {
-  throw new Error("Unsupported Skipo build target: " + target);
-}
-const manifest = JSON.parse(readFileSync(resolve(root, "config/build/manifests", target + ".json"), "utf8"));
-if (manifest.schemaVersion !== 1 || manifest.target !== target ||
-    !Array.isArray(manifest.providers) || !manifest.providers.length) {
-  throw new Error("Invalid or mismatched Skipo build manifest");
-}
+const target = targetAt === -1 ? "all" : options[1];
+const runner = process.versions?.bun ? "bunx" : "npx";
+
 const within = (name) => {
   if (typeof name !== "string" || !name || name.includes("\0")) throw new Error("Invalid build path");
   const abs = resolve(root, name);
   if (abs !== root && !abs.startsWith(root + sep)) throw new Error("Build path escapes project: " + name);
   return abs;
 };
+
 function run(bin, args) {
   const result = spawnSync(bin, args, {
     cwd: root, stdio: "inherit", shell: process.platform === "win32",
@@ -33,30 +28,86 @@ function run(bin, args) {
   if (result.status !== 0) process.exit(result.status || 1);
 }
 
-console.log("[skipo] Building " + target + " provider targets from pinned manifest");
-if (manifest.client) {
-  if (!existsSync(within(manifest.client.entrypoint))) throw new Error("Browser entrypoint missing");
-  const outdir = within(manifest.client.outdir);
-  run("npx", ["vite", "build", "--outDir", relative(root, outdir)]);
-}
-for (const provider of manifest.providers) {
-  if (!["browser", "node"].includes(provider.platform) ||
-      !/^[a-z][a-z0-9-]*$/.test(provider.name) ||
-      !/^src\/providers\/[a-zA-Z0-9_-]+\.ts$/.test(provider.entrypoint) ||
-      !/^(dist\/providers\/[a-z0-9/-]+\.js|api\/(?:mcp|\[\.\.\.path\])\.js)$/.test(provider.outfile)) {
-    throw new Error("Invalid provider in Skipo build manifest");
+const legacyPath = resolve(root, "config/build/manifests", `${target === "all" ? "fullstack" : target}.json`);
+if (existsSync(legacyPath) && (target === "fullstack" || target === "api")) {
+  const manifest = JSON.parse(readFileSync(legacyPath, "utf8"));
+  if (manifest.schemaVersion !== 1 || manifest.target !== target ||
+      !Array.isArray(manifest.providers) || !manifest.providers.length) {
+    throw new Error("Invalid or mismatched Skipo build manifest");
   }
-  const entry = within(provider.entrypoint);
-  const outfile = within(provider.outfile);
-  if (!existsSync(entry)) throw new Error("Provider source missing: " + provider.entrypoint);
-  mkdirSync(dirname(outfile), { recursive: true });
-  const args = ["esbuild", provider.entrypoint, "--bundle", "--format=esm",
-    "--platform=" + provider.platform, "--target=" + provider.target,
-    "--outfile=" + provider.outfile];
-  if (provider.packages === "external") args.push("--packages=external");
-  // Compact deployed serverless artifacts while retaining descriptive symbol
-  // names (no identifier mangling). The full source remains in src/providers.
-  if (provider.minify === true) args.push("--minify-whitespace", "--minify-syntax");
-  run("npx", args);
+  console.log("[skipo] Building " + target + " provider targets from pinned manifest");
+  if (manifest.client) {
+    if (!existsSync(within(manifest.client.entrypoint))) throw new Error("Browser entrypoint missing");
+    const outdir = within(manifest.client.outdir);
+    run(runner, ["vite", "build", "--outDir", relative(root, outdir)]);
+  }
+  for (const provider of manifest.providers) {
+    const entry = within(provider.entrypoint);
+    const outfile = within(provider.outfile);
+    if (!existsSync(entry)) throw new Error("Provider source missing: " + provider.entrypoint);
+    mkdirSync(dirname(outfile), { recursive: true });
+    const args = ["esbuild", provider.entrypoint, "--bundle", "--format=esm",
+      "--platform=" + provider.platform, "--target=" + provider.target,
+      "--outfile=" + provider.outfile];
+    if (provider.packages === "external") args.push("--packages=external");
+    if (provider.minify === true) args.push("--minify-whitespace", "--minify-syntax");
+    run(runner, args);
+  }
+  console.log("[skipo] Completed " + target + " provider packaging");
+  process.exit(0);
 }
-console.log("[skipo] Completed " + target + " provider packaging");
+
+const deploymentPath = resolve(root, ".skipo/deployment.json");
+if (!existsSync(deploymentPath)) {
+  throw new Error("Missing .skipo/deployment.json deployment manifest");
+}
+const deployment = JSON.parse(readFileSync(deploymentPath, "utf8"));
+const targets = deployment.targets || {};
+
+console.log(`[skipo] Building Fetch application (target=${target})`);
+if (target !== "api" && existsSync(within("src/frontend/main.tsx"))) {
+  const clientOut = within("dist/client");
+  run(runner, ["vite", "build", "--outDir", relative(root, clientOut)]);
+}
+
+const selectedProviders = target === "all" || target === "fullstack" || target === "api"
+  ? ["cloudflare", "vercel", "railway"].filter((name) => targets[name]?.enabled !== false)
+  : [target];
+
+for (const name of selectedProviders) {
+  const cfg = targets[name];
+  if (!cfg || cfg.enabled === false) continue;
+  if (name === "cloudflare") {
+    const entry = cfg.entrypoint || "src/providers/cloudflare.ts";
+    const outfile = cfg.outfile || "dist/providers/cloudflare/worker.js";
+    if (!existsSync(within(entry))) throw new Error("Provider source missing: " + entry);
+    mkdirSync(dirname(within(outfile)), { recursive: true });
+    run(runner, [
+      "esbuild", entry, "--bundle", "--format=esm",
+      "--platform=browser", "--target=es2022",
+      "--outfile=" + outfile, "--minify-whitespace", "--minify-syntax",
+    ]);
+  } else if (name === "vercel") {
+    const entry = cfg.entrypoint || "src/providers/vercel.ts";
+    if (!existsSync(within(entry))) throw new Error("Provider source missing: " + entry);
+    for (const outfile of ["api/[...path].js", "api/mcp.js"]) {
+      mkdirSync(dirname(within(outfile)), { recursive: true });
+      run(runner, [
+        "esbuild", entry, "--bundle", "--format=esm",
+        "--platform=node", "--target=node22", "--packages=external",
+        "--outfile=" + outfile, "--minify-whitespace", "--minify-syntax",
+      ]);
+    }
+  } else if (name === "railway") {
+    const entry = cfg.entrypoint || "src/providers/railway.ts";
+    const outfile = cfg.outfile || "dist/providers/railway/server.js";
+    if (!existsSync(within(entry))) throw new Error("Provider source missing: " + entry);
+    mkdirSync(dirname(within(outfile)), { recursive: true });
+    run(runner, [
+      "esbuild", entry, "--bundle", "--format=esm",
+      "--platform=node", "--target=node22", "--packages=external",
+      "--outfile=" + outfile,
+    ]);
+  }
+}
+console.log(`[skipo] Completed ${target} provider packaging`);

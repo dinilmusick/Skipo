@@ -38,7 +38,7 @@ export async function dispatchNodeRequest(
     const init: RequestInit & { duplex?: 'half' } = { method, headers };
 
     if (method !== 'GET' && method !== 'HEAD') {
-      init.body = Readable.toWeb(incoming) as ReadableStream<Uint8Array>;
+      init.body = Readable.toWeb(incoming) as unknown as BodyInit;
       init.duplex = 'half';
     }
 

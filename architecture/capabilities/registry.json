@@ -548,6 +548,8 @@
       "projectManifest": ".skipo/project.json",
       "dependencyState": ".skipo/dependencies.json",
       "capabilityState": ".skipo/capabilities.json",
+      "deploymentManifest": ".skipo/deployment.json",
+      "deploymentProvenance": ".skipo/deployment-provenance.json",
       "overrides": ".skipo/overrides.json",
       "migrationState": ".skipo/migration-state.json"
     },
@@ -562,12 +564,16 @@
       "update",
       "repair",
       "verify",
-      "test"
+      "test",
+      "targets",
+      "build",
+      "deploy"
     ],
     "environment": {
+      "bun": ">=1.2.15",
       "node": ">=22",
-      "packageManager": "pnpm@10.33.0",
-      "lockfile": "pnpm-lock.yaml",
+      "packageManager": "bun@1.2.15",
+      "lockfile": "bun.lock",
       "forbiddenVariables": [
         "SKIPO_DISABLE_CANONICAL_STATE_ENFORCEMENT"
       ]

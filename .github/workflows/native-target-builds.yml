@@ -49,16 +49,16 @@ jobs:
       - uses: actions/setup-node@v4
         with:
           node-version: '22'
-      - uses: pnpm/action-setup@v4
+      - uses: oven-sh/setup-bun@v2
         with:
-          version: 10.33.0
+          bun-version: "1.2.15"
       - name: Build canonical application once on portable Linux
         shell: bash
         run: |
           python3 scripts/skipo_cli.py create CanonicalFixture "$RUNNER_TEMP/skipo-native-fixture"
           cd "$RUNNER_TEMP/skipo-native-fixture"
-          pnpm install --frozen-lockfile
-          pnpm run build
+          if [ -f bun.lock ]; then bun install --frozen-lockfile; else bun install; fi
+          bun run build
       - name: Share verified canonical Fetch build with native hosts
         uses: actions/upload-artifact@v4
         with:
@@ -66,7 +66,7 @@ jobs:
           path: |
             ${{ runner.temp }}/skipo-native-fixture/package.json
             ${{ runner.temp }}/skipo-native-fixture/src/app.ts
-            ${{ runner.temp }}/skipo-native-fixture/skipo.providers.json
+            ${{ runner.temp }}/skipo-native-fixture/.skipo/deployment.json
             ${{ runner.temp }}/skipo-native-fixture/dist/client/
           retention-days: 5
 

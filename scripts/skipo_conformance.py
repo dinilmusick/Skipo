@@ -184,10 +184,10 @@ def _package_versions(app: Path, package: dict[str, Any]) -> tuple[dict[str, Any
 
 
 def _runner(app: Path) -> tuple[str | None, list[str]]:
-    locks = [name for name in ("pnpm-lock.yaml", "package-lock.json", "yarn.lock") if (app / name).is_file()]
+    locks = [name for name in ("bun.lock", "bun.lockb", "pnpm-lock.yaml", "package-lock.json", "yarn.lock") if (app / name).is_file()]
     if len(locks) != 1:
         return None, locks
-    return {"pnpm-lock.yaml": "pnpm", "package-lock.json": "npm", "yarn.lock": "yarn"}[locks[0]], locks
+    return {"bun.lock": "bun", "bun.lockb": "bun", "pnpm-lock.yaml": "pnpm", "package-lock.json": "npm", "yarn.lock": "yarn"}[locks[0]], locks
 
 
 def _script_preflight(name: str, scripts: Any) -> dict[str, Any] | None:
@@ -197,7 +197,18 @@ def _script_preflight(name: str, scripts: Any) -> dict[str, Any] | None:
         return _check("script_" + name, "failed", "SKIPO_SCRIPT_MISSING",
                       f"Required package script {name} missing")
     normalized = statement.strip().lower()
-    recursive_package_script = re.search(
+    # In Bun, `bun test` and `bun build` invoke Bun's built-in test runner and
+    # bundler directly rather than package.json scripts; only `bun run <name>`
+    # (or `bun <non-builtin>`) is recursive.
+    bun_builtin_subcommands = {"test", "build"}
+    bun_recursive = (
+        re.search(rf"\bbun\s+run\s+{re.escape(name)}(?=$|[\s;&|])", normalized)
+        or (
+            name not in bun_builtin_subcommands
+            and re.search(rf"\bbun\s+{re.escape(name)}(?=$|[\s;&|])", normalized)
+        )
+    )
+    recursive_package_script = bun_recursive or re.search(
         rf"\b(?:npm|pnpm|yarn)\s+(?:run\s+)?{re.escape(name)}(?=$|[\s;&|])",
         normalized,
     )

@@ -425,12 +425,16 @@ def sync(root: Path, install: bool = False) -> dict[str, Any]:
 def install_dependencies(root: Path) -> dict[str, Any]:
     if not (root / "package.json").exists():
         return {"ok": False, "error": "package.json missing"}
-    if (root / "pnpm-lock.yaml").exists():
+    if (root / "bun.lock").exists() or (root / "bun.lockb").exists():
+        command = ["bun", "install"]
+    elif (root / "pnpm-lock.yaml").exists():
         command = ["pnpm", "install", "--frozen-lockfile=false"]
     elif (root / "yarn.lock").exists():
         command = ["yarn", "install"]
-    else:
+    elif (root / "package-lock.json").exists():
         command = ["npm", "install"]
+    else:
+        command = ["bun", "install"]
     completed = subprocess.run(platform_command(command), cwd=root)
     return {"ok": completed.returncode == 0, "command": command, "returncode": completed.returncode}
 

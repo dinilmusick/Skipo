@@ -65,7 +65,14 @@
     "SYNC_TOKEN": "Skipo dependency synchronization step secret",
     "TAG_VERSION": "Skipo release tag version",
     "FRAMEWORK": "Skipo CI generated-app matrix framework selector; never an application configuration variable",
-    "ISSUE_COMMIT_SHA": "Owner-issued, exact checked-out commit pin for Skipo trusted npm publication; never app configuration"
+    "ISSUE_COMMIT_SHA": "Owner-issued, exact checked-out commit pin for Skipo trusted npm publication; never app configuration",
+    "CLOUDFLARE_API_TOKEN": "Cloudflare Workers deployment credential in CI and deploy CLI; never committed or app runtime config",
+    "CLOUDFLARE_ACCOUNT_ID": "Cloudflare account identifier in CI and deploy CLI; never app runtime config",
+    "VERCEL_TOKEN": "Vercel deployment credential in CI and deploy CLI; never committed or app runtime config",
+    "VERCEL_ORG_ID": "Vercel organization identifier in CI and deploy CLI; never app runtime config",
+    "VERCEL_PROJECT_ID": "Vercel project identifier in CI and deploy CLI; never app runtime config",
+    "RAILWAY_TOKEN": "Railway deployment credential in CI and deploy CLI; never committed or app runtime config",
+    "GH_TOKEN": "GitHub Actions token for target reconciliation workflow; never app runtime config"
   },
   "restricted_tooling": {
     "ADMIN_EMAIL": [
@@ -105,6 +112,33 @@
     ],
     "ISSUE_COMMIT_SHA": [
       ".github/workflows/publish-skipo-cli.yml"
+    ],
+    "CLOUDFLARE_API_TOKEN": [
+      ".github/workflows/deploy-targets.yml",
+      "scripts/skipo_targets.py"
+    ],
+    "CLOUDFLARE_ACCOUNT_ID": [
+      ".github/workflows/deploy-targets.yml",
+      "scripts/skipo_targets.py"
+    ],
+    "VERCEL_TOKEN": [
+      ".github/workflows/deploy-targets.yml",
+      "scripts/skipo_targets.py"
+    ],
+    "VERCEL_ORG_ID": [
+      ".github/workflows/deploy-targets.yml",
+      "scripts/skipo_targets.py"
+    ],
+    "VERCEL_PROJECT_ID": [
+      ".github/workflows/deploy-targets.yml",
+      "scripts/skipo_targets.py"
+    ],
+    "RAILWAY_TOKEN": [
+      ".github/workflows/deploy-targets.yml",
+      "scripts/skipo_targets.py"
+    ],
+    "GH_TOKEN": [
+      ".github/workflows/reconcile-targets.yml"
     ]
   },
   "tooling_locations": [

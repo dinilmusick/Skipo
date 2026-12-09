@@ -9,7 +9,7 @@ from __future__ import annotations
 import os
 import shutil
 
-PACKAGE_MANAGER_SHIMS = frozenset({"pnpm", "npm", "yarn", "npx"})
+PACKAGE_MANAGER_SHIMS = frozenset({"bun", "bunx", "pnpm", "npm", "yarn", "npx"})
 
 
 def platform_command(args: list[str], *, windows: bool | None = None) -> list[str]:

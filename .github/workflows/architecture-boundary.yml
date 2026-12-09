@@ -10,18 +10,14 @@ jobs:
     runs-on: ubuntu-latest
     steps:
       - uses: actions/checkout@v4
-      - uses: pnpm/action-setup@v4
+      - uses: oven-sh/setup-bun@v2
         with:
-          version: 10.33.0
-      - uses: actions/setup-node@v4
-        with:
-          node-version: 22
-          cache: pnpm
-      - run: pnpm install --frozen-lockfile
-      - run: pnpm run build
-      - run: pnpm run boundary
-      - run: pnpm run capability:architecture
-      - run: pnpm run boundary:relative
+          bun-version: "1.2.15"
+      - run: bun install --frozen-lockfile
+      - run: bun run build
+      - run: bun run boundary
+      - run: bun run capability:architecture
+      - run: bun run boundary:relative
       - if: always()
         uses: actions/upload-artifact@v4
         with:

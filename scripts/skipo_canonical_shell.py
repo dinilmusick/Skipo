@@ -84,7 +84,6 @@ FULL_STACK = {
 }
 CANONICAL_CONFIG = (
     "index.html", "server.ts", "vite.config.ts", "tsconfig.json",
-    "vercel.json", "wrangler.toml", "skipo.providers.json",
     "scripts/skipo-build.mjs", "scripts/skipo-lint.mjs",
     ".env.example", "db/skipo-ecosystem-deployments.sql",
     "src/App.tsx", "src/index.css",

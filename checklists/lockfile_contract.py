@@ -1,10 +1,10 @@
 #!/usr/bin/env python3
-"""Reusable package-manager and pnpm-lock.yaml consistency validator."""
+"""Reusable package-manager and bun.lock consistency validator."""
 from pathlib import Path
 import json
 import re
 import time
-from typing import Dict, List
+from typing import Any, Dict, List
 
 try:
     from .common import Violation, ChecklistResult, print_checklist_report, parse_standard_args, read_text_safe
@@ -13,10 +13,11 @@ except ImportError:
 
 ASPECT_ID = "aspect_21_lockfile_contract"
 ASPECT_TITLE = "Package Manager & Lockfile Contract"
-CANONICAL_PACKAGE_MANAGER = "pnpm@10.33.0"
-LOCKFILES = ("pnpm-lock.yaml", "package-lock.json", "yarn.lock", "bun.lock", "bun.lockb")
+CANONICAL_PACKAGE_MANAGER = "bun@1.2.15"
+LOCKFILES = ("bun.lock", "bun.lockb", "pnpm-lock.yaml", "package-lock.json", "yarn.lock")
 
-def _manifest_specs(package_json: Dict) -> Dict[str, str]:
+
+def _manifest_specs(package_json: Dict[str, Any]) -> Dict[str, str]:
     result: Dict[str, str] = {}
     for section in ("dependencies", "devDependencies", "optionalDependencies", "peerDependencies"):
         values = package_json.get(section, {})
@@ -24,34 +25,62 @@ def _manifest_specs(package_json: Dict) -> Dict[str, str]:
             result.update({str(k): str(v) for k, v in values.items()})
     return result
 
-def _root_importer(lock_text: str) -> str:
-    match = re.search(r"(?ms)^  \.:\s*\n(?P<body>.*?)(?=^  [^ \n]|^\S|\Z)", lock_text)
-    return match.group("body") if match else ""
+
+def _strip_jsonc(text: str) -> str:
+    """Strip JSONC comments and trailing commas without altering string literals."""
+    out: List[str] = []
+    i = 0
+    n = len(text)
+    in_string = False
+    escape = False
+    while i < n:
+        ch = text[i]
+        if in_string:
+            out.append(ch)
+            if escape:
+                escape = False
+            elif ch == "\\":
+                escape = True
+            elif ch == '"':
+                in_string = False
+            i += 1
+            continue
+        if ch == '"':
+            in_string = True
+            out.append(ch)
+            i += 1
+            continue
+        if ch == "/" and i + 1 < n and text[i + 1] == "/":
+            i += 2
+            while i < n and text[i] not in ("\r", "\n"):
+                i += 1
+            continue
+        if ch == "/" and i + 1 < n and text[i + 1] == "*":
+            i += 2
+            while i + 1 < n and not (text[i] == "*" and text[i + 1] == "/"):
+                i += 1
+            i += 2
+            continue
+        out.append(ch)
+        i += 1
+    no_comments = "".join(out)
+    return re.sub(r",(\s*[}\]])", r"\1", no_comments)
+
+
+def _parse_bun_lock(lock_text: str) -> Dict[str, Any]:
+    return json.loads(_strip_jsonc(lock_text))
+
 
 def _lock_specs(lock_text: str) -> Dict[str, str]:
-    body = _root_importer(lock_text)
-    result: Dict[str, str] = {}
-    section = ""
-    lines = body.splitlines()
-    for index, raw in enumerate(lines):
-        header = re.match(r"^    (dependencies|devDependencies|optionalDependencies|peerDependencies):\s*$", raw)
-        if header:
-            section = header.group(1)
-            continue
-        if not section:
-            continue
-        dependency = re.match(r"^      ('[^']+'|\"[^\"]+\"|[^:\s][^:]*):\s*$", raw)
-        if not dependency:
-            if re.match(r"^    [A-Za-z]", raw):
-                section = ""
-            continue
-        name = dependency.group(1).strip("'\"")
-        for child in lines[index + 1:index + 4]:
-            value = re.match(r"^        specifier:\s*(.+?)\s*$", child)
-            if value:
-                result[name] = value.group(1).strip("'\"")
-                break
-    return result
+    data = _parse_bun_lock(lock_text)
+    workspaces = data.get("workspaces")
+    if not isinstance(workspaces, dict):
+        return {}
+    root_ws = workspaces.get("")
+    if not isinstance(root_ws, dict):
+        return {}
+    return _manifest_specs(root_ws)
+
 
 def validate_lockfile_contract(root_dir: Path) -> ChecklistResult:
     started = time.time()
@@ -73,49 +102,58 @@ def validate_lockfile_contract(root_dir: Path) -> ChecklistResult:
         violations.append(Violation(
             "noncanonical-package-manager", "error",
             f"package.json must declare {CANONICAL_PACKAGE_MANAGER}; found {package.get('packageManager')!r}.",
-            "package.json", "Set packageManager to the ecosystem canonical pnpm version."
+            "package.json", "Set packageManager to the ecosystem canonical Bun version."
         ))
 
     present = [name for name in LOCKFILES if (root_dir / name).exists()]
-    if present != ["pnpm-lock.yaml"]:
+    if present != ["bun.lock"]:
         violations.append(Violation(
             "invalid-lockfile-set", "error",
-            "Exactly one lockfile is allowed and it must be pnpm-lock.yaml; found " + ", ".join(present or ["none"]) + ".",
-            present[0] if present else "pnpm-lock.yaml",
-            "Remove competing lockfiles and regenerate pnpm-lock.yaml."
+            "Exactly one lockfile is allowed and it must be bun.lock; found " + ", ".join(present or ["none"]) + ".",
+            present[0] if present else "bun.lock",
+            "Remove competing lockfiles and regenerate bun.lock with bun install."
         ))
 
-    lock_file = root_dir / "pnpm-lock.yaml"
+    lock_file = root_dir / "bun.lock"
     if not lock_file.exists():
-        violations.append(Violation("missing-pnpm-lockfile", "error", "pnpm-lock.yaml is required.", "pnpm-lock.yaml"))
+        violations.append(Violation("missing-bun-lockfile", "error", "bun.lock is required.", "bun.lock"))
     else:
         files_scanned += 1
         lock_text = read_text_safe(lock_file)
-        if "importers:" not in lock_text or not _root_importer(lock_text):
-            violations.append(Violation("missing-root-importer", "error", "pnpm-lock.yaml has no root importer.", "pnpm-lock.yaml"))
-        else:
-            manifest = _manifest_specs(package)
-            locked = _lock_specs(lock_text)
-            for name, expected in sorted(manifest.items()):
-                actual = locked.get(name)
-                if actual != expected:
+        try:
+            lock_data = _parse_bun_lock(lock_text)
+        except Exception as exc:
+            violations.append(Violation("invalid-bun-lockfile", "error", f"bun.lock is invalid JSONC: {exc}", "bun.lock"))
+            lock_data = None
+        if isinstance(lock_data, dict):
+            workspaces = lock_data.get("workspaces")
+            root_ws = workspaces.get("") if isinstance(workspaces, dict) else None
+            if not isinstance(root_ws, dict):
+                violations.append(Violation("missing-root-workspace", "error", "bun.lock has no root workspace ('').", "bun.lock"))
+            else:
+                manifest = _manifest_specs(package)
+                locked = _manifest_specs(root_ws)
+                for name, expected in sorted(manifest.items()):
+                    actual = locked.get(name)
+                    if actual != expected:
+                        violations.append(Violation(
+                            "lockfile-specifier-mismatch", "error",
+                            f"{name} is {expected!r} in package.json but {actual!r} in bun.lock.",
+                            "package.json", "Run bun install and commit the regenerated bun.lock."
+                        ))
+                for name in sorted(set(locked) - set(manifest)):
                     violations.append(Violation(
-                        "lockfile-specifier-mismatch", "error",
-                        f"{name} is {expected!r} in package.json but {actual!r} in pnpm-lock.yaml.",
-                        "package.json", "Run pnpm install and commit the regenerated pnpm-lock.yaml."
+                        "lockfile-orphan-specifier", "error",
+                        f"{name} exists in the root workspace of bun.lock but is not declared by package.json.",
+                        "bun.lock", "Regenerate bun.lock from package.json."
                     ))
-            for name in sorted(set(locked) - set(manifest)):
-                violations.append(Violation(
-                    "lockfile-orphan-specifier", "error",
-                    f"{name} exists in the root importer but is not declared by package.json.",
-                    "pnpm-lock.yaml", "Regenerate the lockfile from package.json."
-                ))
 
     errors = [v for v in violations if v.severity == "error"]
     return ChecklistResult(
         ASPECT_ID, ASPECT_TITLE, not errors, violations, files_scanned,
         (time.time() - started) * 1000, max(0.0, 100.0 - len(errors) * 15.0)
     )
+
 
 def main():
     args = parse_standard_args("Aspect 21: Package Manager & Lockfile Contract")
@@ -126,6 +164,7 @@ def main():
     else:
         print_checklist_report(result, verbose=args.verbose)
     raise SystemExit(0 if result.passed else 1)
+
 
 if __name__ == "__main__":
     main()

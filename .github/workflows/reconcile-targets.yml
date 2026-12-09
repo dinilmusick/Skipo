@@ -1,0 +1,74 @@
+name: Reconcile Multi-Provider Targets
+
+on:
+  workflow_dispatch:
+    inputs:
+      project_path:
+        description: Application path relative to repo root
+        required: false
+        default: "."
+      open_pr:
+        description: Open a PR with reconciled changes (never pushes directly to main)
+        type: boolean
+        required: false
+        default: true
+
+permissions:
+  contents: write
+  pull-requests: write
+
+jobs:
+  reconcile:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          persist-credentials: true
+
+      - uses: oven-sh/setup-bun@v2
+        with:
+          bun-version: "1.2.15"
+
+      - uses: actions/setup-python@v5
+        with:
+          python-version: "3.12"
+
+      - name: Sync Bun lockfile if package.json exists
+        working-directory: ${{ inputs.project_path }}
+        run: |
+          if [ -f package.json ]; then
+            bun install --lockfile-only
+          fi
+
+      - name: Run Skipo target diagnosis and repair
+        run: |
+          set -euo pipefail
+          if [ -f "${{ inputs.project_path }}/src/app.ts" ] || [ -f "${{ inputs.project_path }}/.skipo/deployment.json" ]; then
+            bun bin/skipo.js targets repair --project "${{ inputs.project_path }}" --json
+            bun bin/skipo.js targets diagnose --project "${{ inputs.project_path }}" --json
+          else
+            echo "Root repository is Skipo framework; skipping app-level target repair."
+          fi
+
+      - name: Open reconciliation PR if changes exist
+        if: ${{ inputs.open_pr }}
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          set -euo pipefail
+          if [ -z "$(git status --porcelain)" ]; then
+            echo "No changes to reconcile."
+            exit 0
+          fi
+          branch="chore/reconcile-targets-${GITHUB_RUN_NUMBER}"
+          git config user.name "skipo-reconciler[bot]"
+          git config user.email "skipo-reconciler[bot]@users.noreply.github.com"
+          git checkout -b "$branch"
+          git add -A
+          git commit -m "chore(targets): reconcile multi-provider deployment files and bun.lock"
+          git push -u origin "$branch"
+          gh pr create \
+            --base "${{ github.ref_name }}" \
+            --head "$branch" \
+            --title "chore(targets): reconcile multi-provider deployment & bun.lock" \
+            --body "Automated Skipo target & Bun lockfile reconciliation. Never pushes directly to main."

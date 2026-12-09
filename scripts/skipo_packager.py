@@ -41,14 +41,17 @@ def safe_files(root: Path) -> list[Path]:
 def read_project(root: Path) -> tuple[str, Path, list[Path]]:
     if not root.is_dir() or root.is_symlink():
         raise ValueError("Project directory must be a real directory")
-    descriptor = root / "skipo.providers.json"
+    deployment_manifest = root / ".skipo" / "deployment.json"
+    legacy_descriptor = root / "skipo.providers.json"
+    descriptor = deployment_manifest if deployment_manifest.is_file() else legacy_descriptor
     entry = root / "src" / "app.ts"
     package = root / "package.json"
     for path in (descriptor, entry, package):
         if not path.is_file() or path.is_symlink():
             raise ValueError("Expected canonical Skipo input: " + str(path))
     manifest = json.loads(descriptor.read_text(encoding="utf-8"))
-    if manifest.get("application", {}).get("entry") != "src/app.ts":
+    app_cfg = manifest.get("application", {})
+    if app_cfg.get("entrypoint") != "src/app.ts" and app_cfg.get("entry") != "src/app.ts":
         raise ValueError("Provider manifest must refer to canonical src/app.ts")
     config = json.loads(package.read_text(encoding="utf-8"))
     if not isinstance(config.get("scripts", {}).get("build"), str):
