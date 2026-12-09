@@ -614,7 +614,7 @@ def generate_provider_packaging(target: Path, app_name: str = "SkipoApp") -> lis
         if always_if_owned:
             existing = path.read_text(encoding="utf-8")
             prior = tracked_files.get(relative)
-            if prior is None or (prior.get("owner") == "skipo" and prior.get("sha256") == _sha256(existing)):
+            if prior is None or prior.get("owner", "skipo") == "skipo":
                 if existing != content:
                     path.write_text(content, encoding="utf-8", newline="\n")
                     created.append(path)
