@@ -40,7 +40,7 @@ def test_vite_scaffold_mounts_both_external_protocols():
     assert "node:" not in app + adapter + worker
     assert "fetchHandler" in adapter + vercel + node + worker
     package = __import__("json").loads((base / "package.json").read_text(encoding="utf-8"))
-    assert package["scripts"]["build"] == "node scripts/skipo-build.mjs"
+    assert package["scripts"]["build"] == "bun scripts/skipo-build.mjs"
     assert (base / "scripts/skipo-build.mjs").is_file()
     assert (base / "src/providers/cloudflare.ts").is_file()
     assert (base / "src/providers/vercel.ts").is_file()
@@ -56,7 +56,7 @@ def test_vite_scaffold_mounts_both_external_protocols():
     assert "createServer(" not in bridge
     assert "new Request(" not in bridge
     assert "node:" not in bridge
-    assert "from '../backend/adapters/nodeBridge.js'" in vercel
+    assert "from './nodeRequestAdapter.js'" in vercel
     backend_source = (base / "src/backend/AppBackend.ts").read_text(encoding="utf-8")
     assert "@ultrst-armada/kloks/audio-midi" not in backend_source
     assert "AudioHardwareServiceFacade" not in backend_source
