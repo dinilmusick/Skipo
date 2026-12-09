@@ -3,24 +3,25 @@
   "private": true,
   "version": "0.0.0",
   "type": "module",
-  "packageManager": "pnpm@10.33.0",
+  "packageManager": "bun@1.2.15",
   "skipo": {
-    "deploy": "fullstack"
+    "deploy": "multi-target"
   },
   "scripts": {
-    "dev": "tsx server.ts",
-    "build": "node scripts/skipo-build.mjs",
-    "start": "node dist/providers/node/server.js",
+    "dev": "bun run server.ts",
+    "build": "bun scripts/skipo-build.mjs",
+    "start": "bun run dist/providers/railway/server.js",
     "preview": "vite preview",
-    "clean": "rm -rf dist api",
-    "lint": "node scripts/skipo-lint.mjs",
+    "clean": "rm -rf dist api .vercel",
+    "lint": "bun scripts/skipo-lint.mjs",
     "validate": "python3 Skipo/checklists/full_system_validator.py .",
     "validate:strict": "python3 Skipo/checklists/full_system_validator.py . --verbose",
-    "typecheck": "tsc --noEmit",
-    "test": "node --test tests/canonical-capabilities.test.cjs",
-    "build:fullstack": "node scripts/skipo-build.mjs --target fullstack",
-    "build:api": "node scripts/skipo-build.mjs --target api",
-    "build:all": "node scripts/skipo-build.mjs --target fullstack"
+    "typecheck": "bunx tsc --noEmit",
+    "test": "bun test",
+    "build:cloudflare": "bun scripts/skipo-build.mjs --target cloudflare",
+    "build:vercel": "bun scripts/skipo-build.mjs --target vercel",
+    "build:railway": "bun scripts/skipo-build.mjs --target railway",
+    "build:all": "bun scripts/skipo-build.mjs --target all"
   },
   "dependencies": {
     "@dinilmusick/gutts": "2.2.6",
@@ -46,22 +47,21 @@
     "@huggingface/transformers": "4.3.2"
   },
   "devDependencies": {
+    "@types/bun": "^1.2.15",
     "@types/node": "^22.14.0",
     "esbuild": "^0.28.2",
-    "tsx": "^4.21.0",
     "typescript": "~5.8.2",
     "vite": "^6.2.3"
   },
-  "pnpm": {
-    "overrides": {
-      "@ultrst-armada/floks>@ultrst-armada/frnlts": "$@ultrst-armada/frnlts"
-    },
-    "onlyBuiltDependencies": [
-      "@dinilmusick/gutts",
-      "esbuild"
-    ]
+  "overrides": {
+    "@ultrst-armada/floks>@ultrst-armada/frnlts": "$@ultrst-armada/frnlts"
   },
+  "trustedDependencies": [
+    "@dinilmusick/gutts",
+    "esbuild"
+  ],
   "engines": {
+    "bun": ">=1.2.15",
     "node": ">=22"
   }
 }
