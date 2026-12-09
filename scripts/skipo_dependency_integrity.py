@@ -90,6 +90,72 @@ def compatible(spec: str, installed: str) -> bool:
             return False
     return True
 
+def _read_jsonc(path: Path) -> dict:
+    text = path.read_text(encoding='utf-8')
+    out, i, n, in_str = [], 0, len(text), False
+    while i < n:
+        ch = text[i]
+        if in_str:
+            out.append(ch)
+            if ch == '\\' and i + 1 < n:
+                out.append(text[i + 1])
+                i += 2
+                continue
+            if ch == '"':
+                in_str = False
+            i += 1
+            continue
+        if ch == '"':
+            in_str = True
+            out.append(ch)
+            i += 1
+            continue
+        if ch == '/' and i + 1 < n and text[i + 1] == '/':
+            i += 2
+            while i < n and text[i] != '\n':
+                i += 1
+            continue
+        if ch == '/' and i + 1 < n and text[i + 1] == '*':
+            i += 2
+            while i + 1 < n and not (text[i] == '*' and text[i + 1] == '/'):
+                i += 1
+            i += 2
+            continue
+        out.append(ch)
+        i += 1
+    no_comments = ''.join(out)
+    res, i, n, in_str = [], 0, len(no_comments), False
+    while i < n:
+        ch = no_comments[i]
+        if in_str:
+            res.append(ch)
+            if ch == '\\' and i + 1 < n:
+                res.append(no_comments[i + 1])
+                i += 2
+                continue
+            if ch == '"':
+                in_str = False
+            i += 1
+            continue
+        if ch == '"':
+            in_str = True
+            res.append(ch)
+            i += 1
+            continue
+        if ch == ',':
+            j = i + 1
+            while j < n and no_comments[j] in ' \t\r\n':
+                j += 1
+            if j < n and no_comments[j] in '}]':
+                i += 1
+                continue
+        res.append(ch)
+        i += 1
+    data = json.loads(''.join(res))
+    if not isinstance(data, dict):
+        raise ValueError(f"Expected JSON object: {path}")
+    return data
+
 def lock_versions(root: Path, names: dict[str, str]) -> tuple[str, dict[str, str]]:
     lockfiles = ('package-lock.json', 'npm-shrinkwrap.json', 'pnpm-lock.yaml',
                  'yarn.lock', 'bun.lock', 'bun.lockb')
@@ -97,8 +163,31 @@ def lock_versions(root: Path, names: dict[str, str]) -> tuple[str, dict[str, str
     if len(present) != 1:
         raise ValueError('Expected exactly one supported lockfile for verified migrations')
     lockfile = present[0]
-    if lockfile.name in ('yarn.lock', 'bun.lock', 'bun.lockb'):
+    if lockfile.name in ('yarn.lock', 'bun.lockb'):
         raise ValueError(f'Unsupported lockfile for verified migrations: {lockfile.name}')
+    if lockfile.name == 'bun.lock':
+        lock = _read_jsonc(lockfile)
+        if lock.get('lockfileVersion') not in (0, 1) or not isinstance(lock.get('workspaces'), dict) or not isinstance(lock.get('packages'), dict):
+            raise ValueError('Unsupported bun lockfile version or format')
+        root_ws = lock['workspaces'].get('', {})
+        if not isinstance(root_ws, dict):
+            raise ValueError('Missing root workspace entry in bun.lock')
+        pkg_json = read_json(safe_file(root, 'package.json'))
+        for section in ('dependencies', 'devDependencies', 'optionalDependencies'):
+            declaration = pkg_json.get(section) or {}
+            locked_section = root_ws.get(section) or {}
+            if locked_section != declaration:
+                raise ValueError(f"bun lockfile root {section} differs from package.json")
+        versions = {}
+        for name in names:
+            entry = lock['packages'].get(name)
+            if not isinstance(entry, list) or not entry or not isinstance(entry[0], str) or '@' not in entry[0]:
+                raise ValueError(f"Missing bun lockfile entry for {name}")
+            resolved_name, raw_ver = entry[0].rsplit('@', 1)
+            if not resolved_name or not raw_ver:
+                raise ValueError(f"Invalid bun lockfile entry for {name}: {entry[0]!r}")
+            versions[name] = exact(raw_ver)
+        return lockfile.name, versions
     if lockfile.name in ('package-lock.json', 'npm-shrinkwrap.json'):
         npm = lockfile
         lock = read_json(npm)
