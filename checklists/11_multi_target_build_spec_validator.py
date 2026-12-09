@@ -236,27 +236,61 @@ def validate_multi_target_build_spec(root_dir: Path) -> ChecklistResult:
                 suggestion="Replace Express in server.ts with node:http + Vite middleware delegating directly to adaptNodeRequest."
             ))
 
-    # 2.4 Require nodeBridge.ts for Universal Node HTTP / Fetch bridging (Law L8)
-    node_bridge_file = backend_dir / "adapters" / "nodeBridge.ts"
-    if not node_bridge_file.exists():
+    # 2.4 Require canonical provider adapters (src/app.ts, src/providers/*)
+    node_adapter_file = src_dir / "providers" / "nodeRequestAdapter.ts"
+    app_entry_file = src_dir / "app.ts"
+    if not app_entry_file.exists():
         violations.append(Violation(
-            rule_id="missing-node-bridge-adapter",
+            rule_id="missing-canonical-app-entry",
             severity="error",
-            message="Node.js HTTP bridge 'src/backend/adapters/nodeBridge.ts' is missing.",
-            file_path="src/backend/adapters/",
-            suggestion="Create 'src/backend/adapters/nodeBridge.ts' to adapt Node HTTP requests to Web Standard fetch for Vercel/server.ts execution."
+            message="Canonical Fetch application entrypoint 'src/app.ts' is missing.",
+            file_path="src/app.ts",
+            suggestion="Run 'skipo targets generate' to scaffold src/app.ts and provider adapters."
         ))
     else:
         files_scanned += 1
-        nb_content = read_text_safe(node_bridge_file)
-        if "adaptNodeRequest" not in nb_content:
+        app_content = read_text_safe(app_entry_file)
+        if "fetch(" not in app_content and "fetch:" not in app_content:
             violations.append(Violation(
-                rule_id="node-bridge-missing-export",
+                rule_id="app-entry-missing-fetch",
                 severity="error",
-                message="'src/backend/adapters/nodeBridge.ts' must export 'adaptNodeRequest'.",
-                file_path=str(node_bridge_file.relative_to(root_dir)),
-                suggestion="Export 'adaptNodeRequest(req, res, fetchHandler, env)'."
+                message="'src/app.ts' must export a Web Standard 'fetch(request, env, ctx)' handler.",
+                file_path="src/app.ts",
+                suggestion="Export 'async function fetch(request: Request, env: SkipoEnv, ctx?: unknown): Promise<Response>'."
             ))
+
+    if not node_adapter_file.exists():
+        violations.append(Violation(
+            rule_id="missing-node-request-adapter",
+            severity="error",
+            message="Universal Node/Vercel request adapter 'src/providers/nodeRequestAdapter.ts' is missing.",
+            file_path="src/providers/nodeRequestAdapter.ts",
+            suggestion="Run 'skipo targets generate' to create 'src/providers/nodeRequestAdapter.ts'."
+        ))
+    else:
+        files_scanned += 1
+        nb_content = read_text_safe(node_adapter_file)
+        if "dispatchNodeRequest" not in nb_content:
+            violations.append(Violation(
+                rule_id="node-adapter-missing-export",
+                severity="error",
+                message="'src/providers/nodeRequestAdapter.ts' must export 'dispatchNodeRequest'.",
+                file_path="src/providers/nodeRequestAdapter.ts",
+                suggestion="Export 'dispatchNodeRequest(incoming, outgoing, handler, env)'."
+            ))
+
+    for provider in ("cloudflare", "vercel", "railway"):
+        p_file = src_dir / "providers" / f"{provider}.ts"
+        if not p_file.exists():
+            violations.append(Violation(
+                rule_id=f"missing-provider-adapter-{provider}",
+                severity="error",
+                message=f"Provider adapter 'src/providers/{provider}.ts' is missing.",
+                file_path=f"src/providers/{provider}.ts",
+                suggestion="Run 'skipo targets generate' to create all three provider adapters."
+            ))
+        else:
+            files_scanned += 1
 
     # 3. Context-Neutral Flat Orchestrations
     orch_dir = backend_dir / "orchestrations"
@@ -287,27 +321,65 @@ def validate_multi_target_build_spec(root_dir: Path) -> ChecklistResult:
                         suggestion="Ensure service provides client/ (browser) and server/ (worker/node) folders."
                     ))
 
-    # 5. Build Manifests
-    manifest_fullstack = root_dir / "config" / "build" / "manifests" / "fullstack.json"
-    manifest_api = root_dir / "config" / "build" / "manifests" / "api.json"
-    if not manifest_fullstack.exists():
+    # 5. Authoritative Deployment Manifest (.skipo/deployment.json)
+    deployment_manifest = root_dir / ".skipo" / "deployment.json"
+    deployment_data: Dict[str, Any] = {}
+    if not deployment_manifest.exists():
         violations.append(Violation(
-            rule_id="missing-manifest-fullstack",
+            rule_id="missing-deployment-manifest",
             severity="error",
-            message="Target manifest 'config/build/manifests/fullstack.json' is missing.",
-            file_path="config/build/manifests/",
-            suggestion="Create 'fullstack.json' specifying build targets and inclusions."
+            message="Authoritative deployment manifest '.skipo/deployment.json' is missing.",
+            file_path=".skipo/deployment.json",
+            suggestion="Run 'skipo targets generate' to create '.skipo/deployment.json'."
+        ))
+    else:
+        files_scanned += 1
+        try:
+            deployment_data = json.loads(read_text_safe(deployment_manifest))
+            if deployment_data.get("application", {}).get("protocol") != "fetch":
+                violations.append(Violation(
+                    rule_id="invalid-deployment-protocol",
+                    severity="error",
+                    message=".skipo/deployment.json application.protocol must be 'fetch'.",
+                    file_path=".skipo/deployment.json",
+                    suggestion="Set application.protocol to 'fetch'."
+                ))
+            for provider in ("cloudflare", "vercel", "railway"):
+                if provider not in (deployment_data.get("targets") or {}):
+                    violations.append(Violation(
+                        rule_id=f"missing-deployment-target-{provider}",
+                        severity="error",
+                        message=f".skipo/deployment.json is missing target '{provider}'.",
+                        file_path=".skipo/deployment.json",
+                        suggestion="Run 'skipo targets repair' to restore all three deployment targets."
+                    ))
+        except Exception as exc:
+            violations.append(Violation(
+                rule_id="invalid-deployment-manifest",
+                severity="error",
+                message=f".skipo/deployment.json is invalid JSON: {exc}",
+                file_path=".skipo/deployment.json"
+            ))
+
+    # 5.1 Railway container packaging
+    if not (root_dir / "Dockerfile").is_file():
+        violations.append(Violation(
+            rule_id="missing-railway-dockerfile",
+            severity="error",
+            message="Railway container 'Dockerfile' is missing.",
+            file_path="Dockerfile",
+            suggestion="Run 'skipo targets generate' to create Dockerfile."
         ))
     else:
         files_scanned += 1
 
-    if not manifest_api.exists():
+    if not (root_dir / "railway.toml").is_file():
         violations.append(Violation(
-            rule_id="missing-manifest-api",
+            rule_id="missing-railway-toml",
             severity="error",
-            message="Target manifest 'config/build/manifests/api.json' is missing.",
-            file_path="config/build/manifests/",
-            suggestion="Create 'api.json' specifying entrypoint and exclusions."
+            message="Railway deployment config 'railway.toml' is missing.",
+            file_path="railway.toml",
+            suggestion="Run 'skipo targets generate' to create railway.toml."
         ))
     else:
         files_scanned += 1
@@ -343,15 +415,8 @@ def validate_multi_target_build_spec(root_dir: Path) -> ChecklistResult:
             ))
         else:
             is_vite_project = (root_dir / "vite.config.ts").exists() or (root_dir / "vite.config.js").exists()
-            expected_outdir = "dist"
-            if manifest_fullstack.is_file():
-                try:
-                    fs_data = json.loads(read_text_safe(manifest_fullstack))
-                    client_outdir = (fs_data.get("client") or {}).get("outdir")
-                    if isinstance(client_outdir, str) and client_outdir.strip():
-                        expected_outdir = client_outdir.strip().lstrip("./")
-                except Exception:
-                    pass
+            expected_outdir = (deployment_data.get("build") or {}).get("clientOutDir") or "dist/client"
+            expected_outdir = str(expected_outdir).strip().lstrip("./")
             dir_match = re.search(r'^\s*directory\s*=\s*"([^"]+)"', w_text, re.MULTILINE)
             wrangler_dir = dir_match.group(1).strip().lstrip("./") if dir_match else ""
             if is_vite_project and wrangler_dir and wrangler_dir != expected_outdir:
