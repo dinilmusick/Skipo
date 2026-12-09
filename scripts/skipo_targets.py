@@ -342,7 +342,7 @@ def inspect_targets(root: Path) -> dict[str, Any]:
             if not always_if_owned:
                 managed_status.append({"path": rel, "state": "customized", "owner": (prior or {}).get("owner", "user")})
                 continue
-            if prior is None or (prior.get("owner") == "skipo" and prior.get("sha256") == actual_hash):
+            if prior is None or prior.get("owner", "skipo") == "skipo":
                 drift.append({"path": rel, "state": "outdated"})
                 managed_status.append({"path": rel, "state": "outdated", "owner": "skipo"})
             else:
