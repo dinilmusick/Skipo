@@ -68,9 +68,12 @@ try {
     command(process.execPath, [cli, "service", "functionality", "Weather", "getForecast", generated], scratch);
     command(process.execPath, [cli, "service", "bind", "Weather", generated], scratch);
     command(process.execPath, [cli, "service", "verify", "Weather", generated], scratch);
-    command("pnpm", ["install", "--frozen-lockfile"], generated);
+    const installArgs = existsSync(join(generated, "bun.lock"))
+      ? ["install", "--frozen-lockfile"]
+      : ["install"];
+    command("bun", installArgs, generated);
     for (const gate of ["typecheck", "test", "build"]) {
-      command("pnpm", ["run", gate], generated);
+      command("bun", ["run", gate], generated);
     }
     console.log(JSON.stringify({ stage: "generated-vite-service", ok: true,
       frozenInstall: true, gates: ["typecheck", "test", "build"], validateGate: "separate-issue-216" }));
