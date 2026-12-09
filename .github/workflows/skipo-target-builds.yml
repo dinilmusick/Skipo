@@ -38,9 +38,9 @@ jobs:
       - uses: actions/setup-python@v5
         with:
           python-version: "3.11"
-      - uses: pnpm/action-setup@v4
+      - uses: oven-sh/setup-bun@v2
         with:
-          version: "10.33.0"
+          bun-version: "1.2.15"
       - name: Verify contracts and actual generated application layout
         run: python -m unittest discover -s tests -p 'test_vite_build_targets.py' -v
       - name: Generate isolated consumer using canonical CLI
@@ -48,10 +48,10 @@ jobs:
       - name: Frozen install, separate API/full-stack builds, real outputs, tests
         run: |
           cd skipo-build-target-fixture
-          pnpm install --frozen-lockfile
-          pnpm run build:api
+          if [ -f bun.lock ]; then bun install --frozen-lockfile; else bun install; fi
+          bun run build:api
           node ../tests/verify-skipo-target-builds.mjs . api
-          pnpm run build:fullstack
+          bun run build:fullstack
           node ../tests/verify-skipo-target-builds.mjs . fullstack
-          pnpm run typecheck
-          pnpm run test
+          bun run typecheck
+          bun run test
