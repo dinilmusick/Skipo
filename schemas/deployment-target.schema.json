@@ -2,7 +2,7 @@
   "$schema": "https://json-schema.org/draft/2020-12/schema",
   "$id": "https://skipo.dev/schemas/deployment-target.schema.json",
   "title": "Skipo Unified Multi-Provider Deployment Manifest",
-  "description": "Authoritative deployment contract (.skipo/deployment.json) for a single Fetch application targeting Cloudflare Workers, Vercel, and Railway.",
+  "description": "Authoritative deployment contract (.skipo/deployment.json) for a single non-diverging Fetch application targeting Cloudflare Workers, Vercel, desktop/mobile wrappers, and optional Railway.",
   "type": "object",
   "required": [
     "schemaVersion",
@@ -19,50 +19,109 @@
     },
     "application": {
       "type": "object",
-      "required": ["name", "root", "entrypoint", "protocol"],
+      "required": [
+        "name",
+        "root",
+        "entrypoint",
+        "protocol"
+      ],
       "additionalProperties": false,
       "properties": {
-        "name": { "type": "string", "minLength": 1 },
-        "root": { "type": "string", "minLength": 1 },
-        "entrypoint": { "type": "string", "minLength": 1 },
-        "protocol": { "type": "string", "const": "fetch" }
+        "name": {
+          "type": "string",
+          "minLength": 1
+        },
+        "root": {
+          "type": "string",
+          "minLength": 1
+        },
+        "entrypoint": {
+          "type": "string",
+          "minLength": 1
+        },
+        "protocol": {
+          "type": "string",
+          "const": "fetch"
+        }
       }
     },
     "build": {
       "type": "object",
-      "required": ["command", "clientOutDir"],
+      "required": [
+        "command",
+        "clientOutDir"
+      ],
       "additionalProperties": false,
       "properties": {
-        "command": { "type": "string", "minLength": 1 },
-        "clientOutDir": { "type": "string", "minLength": 1 }
+        "command": {
+          "type": "string",
+          "minLength": 1
+        },
+        "clientOutDir": {
+          "type": "string",
+          "minLength": 1
+        }
       }
     },
     "runtime": {
       "type": "object",
-      "required": ["toolchain", "bunVersion"],
+      "required": [
+        "toolchain",
+        "bunVersion"
+      ],
       "additionalProperties": false,
       "properties": {
-        "toolchain": { "type": "string", "enum": ["bun", "node"] },
-        "bunVersion": { "type": "string", "pattern": "^\\d+\\.\\d+\\.\\d+$" },
-        "nodeCompat": { "type": "string" }
+        "toolchain": {
+          "type": "string",
+          "enum": [
+            "bun",
+            "node"
+          ]
+        },
+        "bunVersion": {
+          "type": "string",
+          "pattern": "^\\d+\\.\\d+\\.\\d+$"
+        },
+        "nodeCompat": {
+          "type": "string"
+        }
       }
     },
     "targets": {
       "type": "object",
-      "required": ["cloudflare", "vercel", "railway"],
+      "required": [
+        "cloudflare",
+        "vercel"
+      ],
       "additionalProperties": false,
       "properties": {
-        "cloudflare": { "$ref": "#/$defs/cloudflareTarget" },
-        "vercel": { "$ref": "#/$defs/vercelTarget" },
-        "railway": { "$ref": "#/$defs/railwayTarget" }
+        "cloudflare": {
+          "$ref": "#/$defs/cloudflareTarget"
+        },
+        "vercel": {
+          "$ref": "#/$defs/vercelTarget"
+        },
+        "railway": {
+          "$ref": "#/$defs/railwayTarget"
+        },
+        "desktop": {
+          "$ref": "#/$defs/wrapperTarget"
+        },
+        "mobile": {
+          "$ref": "#/$defs/wrapperTarget"
+        }
       }
     },
     "environments": {
       "type": "object",
       "additionalProperties": false,
       "properties": {
-        "preview": { "$ref": "#/$defs/environmentConfig" },
-        "production": { "$ref": "#/$defs/environmentConfig" }
+        "preview": {
+          "$ref": "#/$defs/environmentConfig"
+        },
+        "production": {
+          "$ref": "#/$defs/environmentConfig"
+        }
       }
     },
     "env": {
@@ -71,7 +130,9 @@
       "properties": {
         "bindings": {
           "type": "array",
-          "items": { "$ref": "#/$defs/envBinding" }
+          "items": {
+            "$ref": "#/$defs/envBinding"
+          }
         },
         "secrets": {
           "type": "array",
@@ -88,11 +149,17 @@
       "properties": {
         "requiredChecks": {
           "type": "array",
-          "items": { "type": "string", "minLength": 1 }
+          "items": {
+            "type": "string",
+            "minLength": 1
+          }
         },
         "smokeRoutes": {
           "type": "array",
-          "items": { "type": "string", "pattern": "^/" }
+          "items": {
+            "type": "string",
+            "pattern": "^/"
+          }
         }
       }
     },
@@ -100,9 +167,82 @@
       "type": "object",
       "additionalProperties": false,
       "properties": {
-        "generatorVersion": { "type": "string" },
-        "manifestHash": { "type": "string" },
-        "migratedFrom": { "type": "string" }
+        "generatorVersion": {
+          "type": "string"
+        },
+        "manifestHash": {
+          "type": "string"
+        },
+        "migratedFrom": {
+          "type": "string"
+        }
+      }
+    },
+    "runtimeBudget": {
+      "type": "object",
+      "additionalProperties": false,
+      "properties": {
+        "profile": {
+          "type": "string",
+          "enum": [
+            "cloudflare-free-default",
+            "custom"
+          ]
+        },
+        "maxSubrequestsPerInvocation": {
+          "type": "integer",
+          "minimum": 1,
+          "maximum": 1000
+        },
+        "maxCpuMs": {
+          "type": "integer",
+          "minimum": 1,
+          "maximum": 300000
+        },
+        "maxConcurrentConnections": {
+          "type": "integer",
+          "minimum": 1,
+          "maximum": 64
+        },
+        "maxLiveRefreshesPerCall": {
+          "type": "integer",
+          "minimum": 1,
+          "maximum": 50
+        },
+        "overrides": {
+          "type": "array",
+          "items": {
+            "type": "object",
+            "required": [
+              "path",
+              "reason"
+            ],
+            "additionalProperties": false,
+            "properties": {
+              "path": {
+                "type": "string",
+                "minLength": 1
+              },
+              "rule": {
+                "type": "string",
+                "minLength": 1
+              },
+              "reason": {
+                "type": "string",
+                "minLength": 1
+              },
+              "incompatibleTargets": {
+                "type": "array",
+                "items": {
+                  "type": "string"
+                }
+              },
+              "heavyOnDesktopMobile": {
+                "type": "boolean"
+              }
+            }
+          }
+        }
       }
     }
   },
@@ -111,78 +251,231 @@
       "type": "object",
       "additionalProperties": false,
       "properties": {
-        "appUrl": { "type": "string", "minLength": 1 },
-        "branch": { "type": "string" }
+        "appUrl": {
+          "type": "string",
+          "minLength": 1
+        },
+        "branch": {
+          "type": "string"
+        }
       }
     },
     "envBinding": {
       "type": "object",
-      "required": ["name", "scope"],
+      "required": [
+        "name",
+        "scope"
+      ],
       "additionalProperties": false,
       "properties": {
-        "name": { "type": "string", "pattern": "^[A-Z][A-Z0-9_]*$" },
-        "scope": { "type": "string", "enum": ["shared", "cloudflare", "vercel", "railway", "dev-only"] },
-        "required": { "type": "boolean" },
-        "defaultValue": { "type": "string" },
-        "secret": { "type": "boolean" }
+        "name": {
+          "type": "string",
+          "pattern": "^[A-Z][A-Z0-9_]*$"
+        },
+        "scope": {
+          "type": "string",
+          "enum": [
+            "shared",
+            "cloudflare",
+            "vercel",
+            "railway",
+            "dev-only"
+          ]
+        },
+        "required": {
+          "type": "boolean"
+        },
+        "defaultValue": {
+          "type": "string"
+        },
+        "secret": {
+          "type": "boolean"
+        }
       }
     },
     "cloudflareTarget": {
       "type": "object",
-      "required": ["enabled", "adapter", "entry", "output", "runtime", "configPath"],
+      "required": [
+        "enabled",
+        "adapter",
+        "entry",
+        "output",
+        "runtime",
+        "configPath"
+      ],
       "additionalProperties": false,
       "properties": {
-        "enabled": { "type": "boolean" },
-        "adapter": { "type": "string", "const": "cloudflare" },
-        "entry": { "type": "string", "minLength": 1 },
-        "output": { "type": "string", "minLength": 1 },
-        "runtime": { "type": "string", "const": "workerd" },
-        "configPath": { "type": "string", "const": "wrangler.toml" },
-        "compatibilityDate": { "type": "string" },
+        "enabled": {
+          "type": "boolean"
+        },
+        "adapter": {
+          "type": "string",
+          "const": "cloudflare"
+        },
+        "entry": {
+          "type": "string",
+          "minLength": 1
+        },
+        "output": {
+          "type": "string",
+          "minLength": 1
+        },
+        "runtime": {
+          "type": "string",
+          "const": "workerd"
+        },
+        "configPath": {
+          "type": "string",
+          "const": "wrangler.toml"
+        },
+        "compatibilityDate": {
+          "type": "string"
+        },
         "compatibilityFlags": {
           "type": "array",
-          "items": { "type": "string" }
+          "items": {
+            "type": "string"
+          }
         },
-        "assetsBinding": { "type": "string" },
-        "environments": { "type": "object" },
-        "verification": { "type": "object" }
+        "assetsBinding": {
+          "type": "string"
+        },
+        "environments": {
+          "type": "object"
+        },
+        "verification": {
+          "type": "object"
+        }
       }
     },
     "vercelTarget": {
       "type": "object",
-      "required": ["enabled", "adapter", "entry", "output", "runtime", "configPath"],
+      "required": [
+        "enabled",
+        "adapter",
+        "entry",
+        "output",
+        "runtime",
+        "configPath"
+      ],
       "additionalProperties": false,
       "properties": {
-        "enabled": { "type": "boolean" },
-        "adapter": { "type": "string", "const": "vercel" },
-        "entry": { "type": "string", "minLength": 1 },
-        "output": { "type": "string", "minLength": 1 },
+        "enabled": {
+          "type": "boolean"
+        },
+        "adapter": {
+          "type": "string",
+          "const": "vercel"
+        },
+        "entry": {
+          "type": "string",
+          "minLength": 1
+        },
+        "output": {
+          "type": "string",
+          "minLength": 1
+        },
         "additionalOutputs": {
           "type": "array",
-          "items": { "type": "string", "minLength": 1 }
+          "items": {
+            "type": "string",
+            "minLength": 1
+          }
         },
-        "runtime": { "type": "string", "enum": ["nodejs22.x", "node"] },
-        "configPath": { "type": "string", "const": "vercel.json" },
-        "environments": { "type": "object" },
-        "verification": { "type": "object" }
+        "runtime": {
+          "type": "string",
+          "enum": [
+            "nodejs22.x",
+            "node"
+          ]
+        },
+        "configPath": {
+          "type": "string",
+          "const": "vercel.json"
+        },
+        "environments": {
+          "type": "object"
+        },
+        "verification": {
+          "type": "object"
+        }
       }
     },
     "railwayTarget": {
       "type": "object",
-      "required": ["enabled", "adapter", "entry", "output", "runtime", "configPath", "dockerfilePath"],
+      "required": [
+        "enabled",
+        "adapter",
+        "entry",
+        "output",
+        "runtime",
+        "configPath",
+        "dockerfilePath"
+      ],
       "additionalProperties": false,
       "properties": {
-        "enabled": { "type": "boolean" },
-        "adapter": { "type": "string", "const": "railway" },
-        "entry": { "type": "string", "minLength": 1 },
-        "output": { "type": "string", "minLength": 1 },
-        "runtime": { "type": "string", "const": "bun-container" },
-        "configPath": { "type": "string", "const": "railway.toml" },
-        "dockerfilePath": { "type": "string", "const": "Dockerfile" },
-        "port": { "type": "integer", "minimum": 1, "maximum": 65535 },
-        "healthcheckPath": { "type": "string", "pattern": "^/" },
-        "environments": { "type": "object" },
-        "verification": { "type": "object" }
+        "enabled": {
+          "type": "boolean"
+        },
+        "adapter": {
+          "type": "string",
+          "const": "railway"
+        },
+        "entry": {
+          "type": "string",
+          "minLength": 1
+        },
+        "output": {
+          "type": "string",
+          "minLength": 1
+        },
+        "runtime": {
+          "type": "string",
+          "const": "bun-container"
+        },
+        "configPath": {
+          "type": "string",
+          "const": "railway.toml"
+        },
+        "dockerfilePath": {
+          "type": "string",
+          "const": "Dockerfile"
+        },
+        "port": {
+          "type": "integer",
+          "minimum": 1,
+          "maximum": 65535
+        },
+        "healthcheckPath": {
+          "type": "string",
+          "pattern": "^/"
+        },
+        "environments": {
+          "type": "object"
+        },
+        "verification": {
+          "type": "object"
+        }
+      }
+    },
+    "wrapperTarget": {
+      "type": "object",
+      "required": [
+        "enabled",
+        "protocol"
+      ],
+      "additionalProperties": false,
+      "properties": {
+        "enabled": {
+          "type": "boolean"
+        },
+        "protocol": {
+          "type": "string",
+          "const": "fetch"
+        },
+        "wrapper": {
+          "type": "string"
+        }
       }
     }
   }

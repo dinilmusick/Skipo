@@ -31,6 +31,7 @@ from generate_provider_packaging import (
     render_wrangler_toml,
 )
 from skipo_process import platform_command
+from skipo_runtime_budget import audit_runtime_budget
 
 PROVIDERS = ("cloudflare", "vercel", "railway")
 LEGACY_SPLIT_FILES = (
@@ -159,6 +160,8 @@ def validate_manifest(manifest: dict[str, Any]) -> list[dict[str, str]]:
     else:
         for provider in PROVIDERS:
             cfg = targets.get(provider)
+            if cfg is None and provider == "railway":
+                continue  # Railway is optional/deferred
             if not isinstance(cfg, dict):
                 err("SKIPO_MANIFEST_TARGET_MISSING", f"targets.{provider} configuration is required")
                 continue
@@ -280,10 +283,14 @@ def check_runtime_compatibility(root: Path, manifest: dict[str, Any] | None) -> 
                     "message": f"Cloudflare Worker bundle references '{mod}', incompatible with workerd.",
                 })
 
+    budget_audit = audit_runtime_budget(root, manifest)
+    findings.extend(budget_audit["findings"])
     errors = [f for f in findings if f["severity"] == "error"]
     return {
         "ok": len(errors) == 0,
         "sharedFilesScanned": len(shared_files),
+        "cloudflareFreeCompatible": budget_audit["cloudflareFreeCompatible"],
+        "runtimeBudget": budget_audit,
         "findings": findings,
     }
 
