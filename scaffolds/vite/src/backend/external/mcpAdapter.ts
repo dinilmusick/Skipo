@@ -2,12 +2,17 @@ import { resolveLuthOrigins } from "@ultrst-armada/kloks/backend/auth";
 import appConfig from "../../../config.json" with { type: "json" };
 import { CapabilityRegistry } from "./registry.js";
 import { ExternalCapabilityContext, ExternalInterfaceError, ExternalPrincipal } from "./contract.js";
+import { invokeSkipoModuleTool, listSkipoModuleTools } from "./moduleSurface.js";
+
+export type McpSurfaceMode = "module" | "flat";
 
 export interface McpAdapterOptions {
   registry: CapabilityRegistry;
   authenticate(request: Request): Promise<ExternalPrincipal | null>;
   serverName?: string;
   serverVersion?: string;
+  /** Defaults to "module" (constant 5-module deterministic surface). */
+  surfaceMode?: McpSurfaceMode;
 }
 
 type RpcRequest = { jsonrpc?: unknown; id?: unknown; method?: unknown; params?: unknown };
@@ -54,9 +59,11 @@ const rpcError = (id: RpcId, code: number, message: string, version: string, sta
 /**
  * Shared Fetch-compatible MCP Streamable HTTP endpoint.
  * Handles the stateless 2026-07-28 protocol and explicit legacy handshake
- * revisions. Tool execution and discovery use only static, live facade bindings.
+ * revisions. Exposes the constant 5-module deterministic surface by default
+ * and routes internal operations only through static, live facade bindings.
  */
 export function createMcpHandler(options: McpAdapterOptions) {
+  const surfaceMode: McpSurfaceMode = options.surfaceMode ?? "module";
   return async (request: Request): Promise<Response | null> => {
     const oauthMetadata = metadataDocument(request);
     if (oauthMetadata) return oauthMetadata;
@@ -154,21 +161,25 @@ export function createMcpHandler(options: McpAdapterOptions) {
       requestId: request.headers.get("x-request-id") ?? crypto.randomUUID(),
     };
     if (rpc.method === "tools/list") {
-      const tools = options.registry.listRemote(principal)
-        .map(cap => ({
-          name: cap.id, title: cap.name ?? cap.id,
-          description: cap.description, inputSchema: cap.inputSchema,
-          outputSchema: cap.outputSchema,
-          _meta: { "skipo/invocation": cap.invocation },
-        }))
-        .sort((a, b) => a.name.localeCompare(b.name));
+      const tools = surfaceMode === "flat"
+        ? options.registry.listRemote(principal)
+          .map(cap => ({
+            name: cap.id, title: cap.name ?? cap.id,
+            description: cap.description, inputSchema: cap.inputSchema,
+            outputSchema: cap.outputSchema,
+            _meta: { "skipo/invocation": cap.invocation },
+          }))
+          .sort((a, b) => a.name.localeCompare(b.name))
+        : listSkipoModuleTools(options.registry, principal);
       return rpcResponse(id, modern ? { tools, cacheScope: "private", ttlMs: 0 } : { tools }, version, options);
     }
     if (typeof params.name !== "string" || !record(params.arguments ?? {})) {
       return rpcError(id, -32602, "Tool name and object arguments are required", version);
     }
     try {
-      const output = await options.registry.invokeRemote(params.name, params.arguments ?? {}, context);
+      const output = surfaceMode === "flat"
+        ? await options.registry.invokeRemote(params.name, params.arguments ?? {}, context)
+        : await invokeSkipoModuleTool(params.name, params.arguments ?? {}, context, options.registry);
       return rpcResponse(id, {
         content: [{ type: "text", text: JSON.stringify(output) }],
         structuredContent: output, isError: false,
