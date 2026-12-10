@@ -6,7 +6,7 @@ def test_vite_scaffold_mounts_both_external_protocols():
     framework = "vite"
     base = ROOT / "scaffolds" / framework
     external = base / "src/backend/external"
-    for name in ("contract.ts", "registry.ts", "httpAdapter.ts", "mcpAdapter.ts", "backendExecutor.ts"):
+    for name in ("contract.ts", "registry.ts", "moduleSurface.ts", "httpAdapter.ts", "mcpAdapter.ts", "backendExecutor.ts"):
         assert (external / name).is_file(), f"{framework}: {name}"
     factory = (base / "src/backend/externalInterfaces.ts").read_text(encoding="utf-8")
     backend = (base / "src/backend/AppBackend.ts").read_text(encoding="utf-8")
