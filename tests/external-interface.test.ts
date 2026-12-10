@@ -2,9 +2,14 @@ import { describe, it, expect, vi } from "vitest";
 import { CapabilityRegistry } from "../src/backend/external/registry.js";
 import { createExternalHttpHandler } from "../src/backend/external/httpAdapter.js";
 import { createMcpHandler } from "../src/backend/external/mcpAdapter.js";
+import { SKIPO_CANONICAL_MODULES, resolveCapabilityModuleId } from "../src/backend/external/moduleSurface.js";
 import type { ExternalPrincipal } from "../src/backend/external/contract.js";
 const inputSchema = { type: "object" as const, properties: { value: { type: "number" as const } }, required: ["value"], additionalProperties: false };
 const outputSchema = { type: "object" as const, properties: { doubled: { type: "number" as const } }, required: ["doubled"], additionalProperties: false };
+const emptyInputSchema = { type: "object" as const, additionalProperties: false };
+const healthOutputSchema = { type: "object" as const, properties: { status: { type: "string" as const }, checkedAt: { type: "string" as const } }, required: ["status"], additionalProperties: false };
+const CANONICAL_TOOL_NAMES = SKIPO_CANONICAL_MODULES.map(module => module.toolName);
+
 function setup(principal: ExternalPrincipal | null = { userId: "u1", roles: ["reader"] }) {
   const execute = vi.fn(async (_service: string, _operation: string, input: any) => ({ doubled: input.value * 2 }));
   const registry = new CapabilityRegistry({ execute }, [{ id: "math.double", description: "Double a number.", inputSchema, outputSchema, invocation: { serviceId: "math", operationId: "double" }, access: "authenticated" }]);
@@ -12,18 +17,22 @@ function setup(principal: ExternalPrincipal | null = { userId: "u1", roles: ["re
   return { execute, registry, authenticate, http: createExternalHttpHandler({ registry, authenticate }), mcp: createMcpHandler({ registry, authenticate }) };
 }
 describe("Skipo external interfaces", () => {
-  it("discovers the canonical schema over HTTP and MCP", async () => {
+  it("discovers the canonical schema over HTTP and constant 5-module surface over MCP", async () => {
     const s = setup();
     const http = await s.http(new Request("https://app.test/api/capabilities"));
     const mcp = await s.mcp(new Request("https://app.test/mcp", { method: "POST", headers: { "content-type": "application/json" }, body: JSON.stringify({ jsonrpc: "2.0", id: 1, method: "tools/list" }) }));
     expect((await http!.json()).capabilities[0].inputSchema).toEqual(inputSchema);
-    expect((await mcp!.json()).result.tools[0].outputSchema).toEqual(outputSchema);
+    const tools = (await mcp!.json()).result.tools;
+    expect(tools.map((tool: { name: string }) => tool.name)).toEqual(CANONICAL_TOOL_NAMES);
+    const opsList = await s.mcp(new Request("https://app.test/mcp", { method: "POST", headers: { "content-type": "application/json" }, body: JSON.stringify({ jsonrpc: "2.0", id: 2, method: "tools/call", params: { name: "skipo_module_main", arguments: { operation: "operations.list" } } }) }));
+    const mainOps = (await opsList!.json()).result.structuredContent.operations;
+    expect(mainOps.find((op: { operation: string }) => op.operation === "math.double").outputSchema).toEqual(outputSchema);
   });
-  it("invokes the same canonical mapping through HTTP and MCP", async () => {
+  it("invokes the same canonical mapping through HTTP and MCP module routing", async () => {
     const s = setup();
     const http = await s.http(new Request("https://app.test/api/capabilities/math.double/invoke", { method: "POST", body: JSON.stringify({ value: 3 }) }));
     expect((await http!.json()).output).toEqual({ doubled: 6 });
-    const mcp = await s.mcp(new Request("https://app.test/mcp", { method: "POST", body: JSON.stringify({ jsonrpc: "2.0", id: 2, method: "tools/call", params: { name: "math.double", arguments: { value: 4 } } }) }));
+    const mcp = await s.mcp(new Request("https://app.test/mcp", { method: "POST", body: JSON.stringify({ jsonrpc: "2.0", id: 2, method: "tools/call", params: { name: "skipo_module_main", arguments: { operation: "math.double", input: { value: 4 } } } }) }));
     expect((await mcp!.json()).result.structuredContent).toEqual({ doubled: 8 });
     expect(s.execute).toHaveBeenNthCalledWith(1, "math", "double", { value: 3 }, expect.objectContaining({ transport: "http" }));
     expect(s.execute).toHaveBeenNthCalledWith(2, "math", "double", { value: 4 }, expect.objectContaining({ transport: "mcp" }));
@@ -77,7 +86,7 @@ it("supports MCP initialized notifications and structured tool errors", async ()
   expect(notification!.status).toBe(202);
   const failedRegistry = new CapabilityRegistry({ execute: async () => { throw new Error("private detail"); } }, [{ id: "fails", description: "Fails.", inputSchema, outputSchema, invocation: { serviceId: "x", operationId: "y" }, access: "authenticated" }]);
   const failedMcp = createMcpHandler({ registry: failedRegistry, authenticate: async () => ({ userId: "u1" }) });
-  const result = await failedMcp(new Request("https://app.test/mcp", { method: "POST", body: JSON.stringify({ jsonrpc: "2.0", id: 4, method: "tools/call", params: { name: "fails", arguments: { value: 1 } } }) }));
+  const result = await failedMcp(new Request("https://app.test/mcp", { method: "POST", body: JSON.stringify({ jsonrpc: "2.0", id: 4, method: "tools/call", params: { name: "skipo_module_main", arguments: { operation: "fails", input: { value: 1 } } } }) }));
   expect((await result!.json()).result.structuredContent).toEqual({ error: { code: "INTERNAL_ERROR", message: "Internal server error" } });
 });
 
@@ -126,7 +135,7 @@ it("applies the same authenticated capability boundary to HTTP and MCP", async (
   const mcpCall = await s.mcp(new Request("https://app.test/mcp", {
     method: "POST",
     headers: { "content-type": "application/json" },
-    body: JSON.stringify({ jsonrpc: "2.0", id: 2, method: "tools/call", params: { name: "math.double", arguments: { value: 2 } } }),
+    body: JSON.stringify({ jsonrpc: "2.0", id: 2, method: "tools/call", params: { name: "skipo_module_main", arguments: { operation: "math.double", input: { value: 2 } } } }),
   }));
   expect(httpCall!.status).toBe(401);
   expect(mcpCall!.status).toBe(401);
@@ -193,18 +202,19 @@ it("rejects missing or permissively fabricated remote schemas at registration", 
   expect(() => registry.register({ ...capability, id: "undefined.type", inputSchema: { properties: {} } })).toThrow(/type/);
   expect(() => registry.register({ ...capability, id: "unknown.keyword", inputSchema: { type: "object", anyOf: [] } })).toThrow(/unsupported/);
   expect(() => registry.register({ ...capability, id: "invalid.roles", inputSchema, access: "roles", requiredRoles: [] })).toThrow(/roles/);
+  expect(() => registry.register({ ...capability, id: "invalid.module", inputSchema, moduleId: "nonexistent" as any })).toThrow(/moduleId/);
 });
 
 it("does not expose ordinary registrations through either remote protocol", async () => {
   const s = setup();
   s.registry.register({ id: "local.workflow", description: "Local-only operation.", inputSchema, outputSchema, invocation: { serviceId: "local", operationId: "run" }, access: "public" });
   const http = await s.http(new Request("https://app.test/api/capabilities"));
-  const mcp = await s.mcp(new Request("https://app.test/mcp", { method: "POST", body: JSON.stringify({ jsonrpc: "2.0", id: 21, method: "tools/list" }) }));
+  const mcpOps = await s.mcp(new Request("https://app.test/mcp", { method: "POST", body: JSON.stringify({ jsonrpc: "2.0", id: 21, method: "tools/call", params: { name: "skipo_module_main", arguments: { operation: "operations.list" } } }) }));
   expect((await http!.json()).capabilities.map((cap: { id: string }) => cap.id)).toEqual(["math.double"]);
-  expect((await mcp!.json()).result.tools.map((tool: { name: string }) => tool.name)).toEqual(["math.double"]);
+  expect((await mcpOps!.json()).result.structuredContent.operations.map((op: { operation: string }) => op.operation)).toEqual(["state.get", "operations.list", "math.double"]);
   const deniedHttp = await s.http(new Request("https://app.test/api/capabilities/local.workflow/invoke", { method: "POST", body: JSON.stringify({ value: 1 }) }));
   expect(deniedHttp!.status).toBe(404);
-  const deniedMcp = await s.mcp(new Request("https://app.test/mcp", { method: "POST", body: JSON.stringify({ jsonrpc: "2.0", id: 22, method: "tools/call", params: { name: "local.workflow", arguments: { value: 1 } } }) }));
+  const deniedMcp = await s.mcp(new Request("https://app.test/mcp", { method: "POST", body: JSON.stringify({ jsonrpc: "2.0", id: 22, method: "tools/call", params: { name: "skipo_module_main", arguments: { operation: "local.workflow", input: { value: 1 } } } }) }));
   expect((await deniedMcp!.json()).result.isError).toBe(true);
   expect(s.execute).not.toHaveBeenCalled();
 });
@@ -231,7 +241,7 @@ function modernRequest(method: string, id: number, params: Record<string, unknow
   return new Request("https://app.test/mcp", { method: "POST", headers, body: JSON.stringify(body) });
 }
 
-it("advertises stateless 2026 MCP discovery with per-request server identity", async () => {
+it("advertises stateless 2026 MCP discovery with constant 5-module surface", async () => {
   const s = setup();
   const discover = await s.mcp(modernRequest("server/discover", 30));
   expect(discover!.status).toBe(200);
@@ -242,8 +252,8 @@ it("advertises stateless 2026 MCP discovery with per-request server identity", a
     _meta: { "io.modelcontextprotocol/serverInfo": { name: "skipo-application" } },
   });
   const listed = await s.mcp(modernRequest("tools/list", 31));
-  expect((await listed!.json()).result.tools.map((tool: { name: string }) => tool.name)).toEqual(["math.double"]);
-  const called = await s.mcp(modernRequest("tools/call", 32, { name: "math.double", arguments: { value: 5 } }));
+  expect((await listed!.json()).result.tools.map((tool: { name: string }) => tool.name)).toEqual(CANONICAL_TOOL_NAMES);
+  const called = await s.mcp(modernRequest("tools/call", 32, { name: "skipo_module_main", arguments: { operation: "math.double", input: { value: 5 } } }));
   expect((await called!.json()).result).toMatchObject({ resultType: "complete", structuredContent: { doubled: 10 } });
 });
 
@@ -252,7 +262,7 @@ it("rejects modern MCP header confusion before executing a tool", async () => {
   const badMethod = await s.mcp(modernRequest("tools/list", 33, {}, { "Mcp-Method": "tools/call" }));
   expect(badMethod!.status).toBe(400);
   expect((await badMethod!.json()).error.code).toBe(-32020);
-  const badName = await s.mcp(modernRequest("tools/call", 34, { name: "math.double", arguments: { value: 5 } }, { "Mcp-Name": "other.tool" }));
+  const badName = await s.mcp(modernRequest("tools/call", 34, { name: "skipo_module_main", arguments: { operation: "math.double", input: { value: 5 } } }, { "Mcp-Name": "other.tool" }));
   expect(badName!.status).toBe(400);
   expect((await badName!.json()).error.code).toBe(-32020);
   const modernPing = await s.mcp(modernRequest("ping", 35));
@@ -275,5 +285,51 @@ it("negotiates explicit legacy versions and rejects unknown versions without fal
   expect(unsupported!.status).toBe(400);
   expect((await unsupported!.json()).error).toMatchObject({
     code: -32022, data: { requested: "2029-01-01" },
+  });
+});
+
+describe("Constant 5-module deterministic MCP routing", () => {
+  it("routes capabilities deterministically, computes stable state.get revisions, and blocks cross-module calls", async () => {
+    let tick = 0;
+    const execute = vi.fn(async (_service: string, operation: string, input: any) => {
+      if (operation === "health") return { status: "ok", checkedAt: `2026-12-10T00:00:0${++tick}Z` };
+      if (operation === "double") return { doubled: input.value * 2 };
+      return { ok: true };
+    });
+    const registry = new CapabilityRegistry({ execute }, [
+      { id: "app.system.health", description: "System health.", inputSchema: emptyInputSchema, outputSchema: healthOutputSchema, invocation: { serviceId: "system", operationId: "health" }, access: "authenticated", moduleId: "system", stateRead: true },
+      { id: "math.double", description: "Double a number.", inputSchema, outputSchema, invocation: { serviceId: "math", operationId: "double" }, access: "authenticated" },
+      { id: "provider.accounts.list", description: "List providers.", inputSchema: emptyInputSchema, outputSchema: { type: "object", properties: { ok: { type: "boolean" } }, required: ["ok"], additionalProperties: false }, invocation: { serviceId: "providers", operationId: "list" }, access: "authenticated" },
+    ]);
+    expect(resolveCapabilityModuleId(registry.get("app.system.health")!)).toBe("system");
+    expect(resolveCapabilityModuleId(registry.get("math.double")!)).toBe("main");
+    expect(resolveCapabilityModuleId(registry.get("provider.accounts.list")!)).toBe("settings");
+
+    const mcp = createMcpHandler({ registry, authenticate: async () => ({ userId: "u1" }) });
+    const listRes = await mcp(modernRequest("tools/list", 50));
+    const tools = (await listRes!.json()).result.tools;
+    expect(tools).toHaveLength(5);
+    expect(tools.map((tool: { name: string }) => tool.name)).toEqual(CANONICAL_TOOL_NAMES);
+
+    const state1 = (await (await mcp(modernRequest("tools/call", 51, { name: "skipo_module_system", arguments: { operation: "state.get" } })))!.json()).result.structuredContent;
+    const state2 = (await (await mcp(modernRequest("tools/call", 52, { name: "skipo_module_system", arguments: { operation: "state.get" } })))!.json()).result.structuredContent;
+    expect(state1.status).toBe("ready");
+    expect(state1.revision).toMatch(/^rev-[0-9a-f]{16}$/);
+    expect(state1.revision).toBe(state2.revision);
+    expect(state1.data["app.system.health"]).toEqual({ status: "available", data: { status: "ok", checkedAt: "2026-12-10T00:00:01Z" } });
+
+    const crossModule = (await (await mcp(modernRequest("tools/call", 53, { name: "skipo_module_main", arguments: { operation: "app.system.health", input: {} } })))!.json()).result;
+    expect(crossModule.isError).toBe(true);
+    expect(crossModule.structuredContent.error.code).toBe("NOT_FOUND");
+  });
+
+  it("supports opt-in flat surface mode for backwards compatibility", async () => {
+    const execute = vi.fn(async (_service: string, _op: string, input: any) => ({ doubled: input.value * 2 }));
+    const registry = new CapabilityRegistry({ execute }, [{ id: "math.double", description: "Double a number.", inputSchema, outputSchema, invocation: { serviceId: "math", operationId: "double" }, access: "authenticated" }]);
+    const flatMcp = createMcpHandler({ registry, authenticate: async () => ({ userId: "u1" }), surfaceMode: "flat" });
+    const listed = await flatMcp(modernRequest("tools/list", 60));
+    expect((await listed!.json()).result.tools.map((tool: { name: string }) => tool.name)).toEqual(["math.double"]);
+    const called = await flatMcp(modernRequest("tools/call", 61, { name: "math.double", arguments: { value: 6 } }));
+    expect((await called!.json()).result.structuredContent).toEqual({ doubled: 12 });
   });
 });
