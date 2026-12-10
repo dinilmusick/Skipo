@@ -5,10 +5,10 @@ const inputSchema={type:'object' as const,additionalProperties:false};
 const outputSchema={type:'object' as const,properties:{ok:{type:'boolean' as const}},required:['ok'],additionalProperties:false};
 const setup=(authenticated:boolean)=>{
   const execute=vi.fn(async()=>({ok:true}));
-  const registry=new CapabilityRegistry({execute},[{id:'test.ping',description:'Authenticated ping',inputSchema,outputSchema,invocation:{serviceId:'test',operationId:'ping'},access:'authenticated'}]);
+  const registry=new CapabilityRegistry({execute},[{id:'test.ping',description:'Authenticated ping',inputSchema,outputSchema,invocation:{serviceId:'test',operationId:'ping'},access:'authenticated',moduleId:'system',stateRead:true}]);
   return {execute,handler:createMcpHandler({registry,authenticate:async()=>authenticated?{userId:'verified'}:null})};
 };
-const request=(method:string,id:number,pathname='/mcp')=>new Request('https://example.test'+pathname,{method:'POST',headers:{'content-type':'application/json'},body:JSON.stringify({jsonrpc:'2.0',id,method,params:method==='tools/call'?{name:'test.ping',arguments:{}}:{}})});
+const request=(method:string,id:number,pathname='/mcp')=>new Request('https://example.test'+pathname,{method:'POST',headers:{'content-type':'application/json'},body:JSON.stringify({jsonrpc:'2.0',id,method,params:method==='tools/call'?{name:'skipo_module_system',arguments:{operation:'test.ping',input:{}}}:{}})});
 describe('MCP OAuth protected resource interoperability',()=>{
   it.each(['/mcp','/api/mcp'])('serves RFC 9728 metadata and a token-discovery challenge for %s',async(path)=>{
     const {handler,execute}=setup(false);
@@ -35,11 +35,12 @@ describe('MCP OAuth protected resource interoperability',()=>{
     expect((await handler(request('tools/call',3)))?.status).toBe(401);
     expect(execute).not.toHaveBeenCalled();
   });
-  it('keeps verified first-party or bearer principals authorized to discover and call tools',async()=>{
+  it('keeps verified first-party or bearer principals authorized to discover and call constant module tools',async()=>{
     const {handler,execute}=setup(true);
     const list=await handler(request('tools/list',1));
     expect(list?.status).toBe(200);
-    expect((await list!.json()).result.tools[0].name).toBe('test.ping');
+    const names=(await list!.json()).result.tools.map((tool:{name:string})=>tool.name);
+    expect(names).toEqual(['skipo_module_main','skipo_module_workspaces','skipo_module_auth','skipo_module_settings','skipo_module_system']);
     const call=await handler(request('tools/call',2));
     expect(call?.status).toBe(200);
     expect((await call!.json()).result.structuredContent).toEqual({ok:true});
