@@ -299,6 +299,23 @@ def verify_canonical_state(root: Path, framework_version: str | None = None):
                 ))
         except Exception as exc:
             ds.append(diag("SKIPO_CONSTRAINT_VALIDATOR_FAILED","invalid","Unable to execute Skipo constraint validator "+filename+": "+str(exc),filename))
+    # Enforce single non-diverging Fetch backend and default Cloudflare Free-tier runtime budgets.
+    budget_report = None
+    try:
+        from skipo_runtime_budget import audit_runtime_budget
+        deploy_manifest, _ = read(root / ".skipo/deployment.json")
+        budget_report = audit_runtime_budget(root, deploy_manifest if isinstance(deploy_manifest, dict) else None)
+        for finding in budget_report.get("findings", []):
+            if finding.get("severity") == "error":
+                ds.append(diag(
+                    str(finding.get("code", "SKIPO_RUNTIME_BUDGET")),
+                    "unresolved",
+                    str(finding.get("message", "Runtime budget or backend divergence violation.")),
+                    finding.get("path"),
+                    remediation="Keep all routes inside the shared Fetch core and respect Cloudflare Free-tier limits, or declare an explicit skipo:budget-override.",
+                ))
+    except Exception as exc:
+        ds.append(diag("SKIPO_RUNTIME_BUDGET_AUDIT_FAILED", "invalid", "Unable to execute Skipo runtime budget audit: " + str(exc)))
     receipt, receipt_error = read(root / ".skipo/verification-state.json")
     repaired = (
         not ds
@@ -307,7 +324,11 @@ def verify_canonical_state(root: Path, framework_version: str | None = None):
         and receipt.get("lastRepair") == "verified"
         and receipt.get("fingerprint") == verification_fingerprint(root)
     )
-    return result(ds, root, sorted(installed), repaired)
+    out = result(ds, root, sorted(installed), repaired)
+    if isinstance(budget_report, dict):
+        out["cloudflareFreeCompatible"] = budget_report.get("cloudflareFreeCompatible", True)
+        out["budgetOverrides"] = budget_report.get("overrides", [])
+    return out
 
 def result(ds, root, installed=None, repaired=False):
     rank = {"invalid":6,"unsafe/ambiguous":5,"unresolved":4,"repairable":3}
