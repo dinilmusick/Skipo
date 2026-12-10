@@ -1,5 +1,6 @@
 import { ApplicationCapability, CapabilityExecutor, ExternalCapabilityContext, ExternalInterfaceError, ExternalPrincipal, JsonSchema } from "./contract.js";
 // Capability contracts are data shared by discovery, authorization and execution.
+const VALID_MODULE_IDS = new Set(["main", "workspaces", "auth", "settings", "system"]);
 function freezeContract(value: unknown): void {
   if (!value || typeof value !== "object" || Object.isFrozen(value)) return;
   Object.freeze(value);
@@ -84,6 +85,7 @@ export class CapabilityRegistry {
     if (typeof capability.description !== "string" || !capability.description.trim() || !capability.invocation || typeof capability.invocation.serviceId !== "string" || !capability.invocation.serviceId.trim() || typeof capability.invocation.operationId !== "string" || !capability.invocation.operationId.trim()) throw new ExternalInterfaceError("INVALID_REQUEST", "Capability description and invocation mapping are required.", 400);
     if (capability.access === "roles" && (!Array.isArray(capability.requiredRoles) || !capability.requiredRoles.length || capability.requiredRoles.some(role => typeof role !== "string" || !role.trim()))) throw new ExternalInterfaceError("INVALID_REQUEST", "Role-restricted capabilities require explicit roles.", 400);
     if (capability.access && !["public", "authenticated", "roles"].includes(capability.access)) throw new ExternalInterfaceError("INVALID_REQUEST", "Capability access is invalid.", 400);
+    if (capability.moduleId !== undefined && !VALID_MODULE_IDS.has(capability.moduleId)) throw new ExternalInterfaceError("INVALID_REQUEST", "Capability moduleId is invalid.", 400);
     validateRegisteredSchema(capability.inputSchema, "inputSchema");
     validateRegisteredSchema(capability.outputSchema, "outputSchema");
     if (capability.inputSchema.type !== "object" || capability.outputSchema.type !== "object") throw new ExternalInterfaceError("INVALID_REQUEST", "MCP tool input and structured output schemas must be objects.", 400);
