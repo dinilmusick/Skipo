@@ -45,6 +45,10 @@
   "browserAllowed": [
     "@ultrst-armada/kloks/auth",
     "@ultrst-armada/kloks/client",
+    "@ultrst-armada/kloks/state-graph",
+    "@ultrst-armada/kloks/clock",
+    "@ultrst-armada/kloks/midi",
+    "@ultrst-armada/kloks/osc",
     "@dinilmusick/gutts/browser"
   ],
   "capabilities": {
