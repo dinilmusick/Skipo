@@ -162,6 +162,26 @@ def scaffold_structure(target_root: Path, app_name: str) -> List[Path]:
             created.append(bff_file)
         created.append(auth_guard_file)
 
+    # 1d. Same-origin universal initialization client. Generated apps obtain
+    # discovery/configuration through the Kloks OAuth BFF only; no browser
+    # bearer retrieval exists and no direct Luth configuration call is created.
+    universal_init_file = target_root / "src" / "libraries" / "universalInitialization.ts"
+    if not universal_init_file.exists():
+        universal_init_file.parent.mkdir(parents=True, exist_ok=True)
+        generated_app_id = app_name.lower().replace(" ", "-")
+        universal_init_file.write_text(
+            "import { createApplicationUniversalInitializationClient }"
+            " from '@ultrst-armada/kloks/auth';\n\n"
+            "/** Same-origin universal initialization; the browser never stores or\n"
+            " * transmits a Luth access token and every response must bind to the\n"
+            " * exact application id or initialization fails closed. */\n"
+            f"export const universalInitialization = \n"
+            f"  createApplicationUniversalInitializationClient({{ appId: '{generated_app_id}' }});\n"
+            "export default universalInitialization;\n",
+            encoding="utf-8",
+        )
+        created.append(universal_init_file)
+
     # Google OAuth, provider tokens, and storage adapter implementations are
     # system-owned. Never generate a per-app Google Drive storage adapter.
     # Full Vite apps instead use the authenticated Kloks capability gateway.
