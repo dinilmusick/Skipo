@@ -49,4 +49,35 @@ def test_one_component_per_file_preserves_registry_api():
         content = (folder / f"{component}.tsx").read_text(encoding="utf-8")
         assert len(re.findall(r"\bexport function [A-Z]", content)) == 1
         assert f"export function {component}(" in content
-        assert "from './tabRegistry.js'" in content
+        assert "from './tabRegistry.js'\" in content
+
+
+def test_main_page_single_tab_system_workspace_prop_and_tab_order():
+    folder = REPO / "scaffolds/vite/src/frontend/pages/main"
+    registry = (folder / "tabRegistry.tsx").read_text(encoding="utf-8")
+    assert "workspaceId?: string" in registry
+    assert "isAikoTab" in registry
+
+    tab_content = (folder / "MainTabContent.tsx").read_text(encoding="utf-8")
+    assert "workspaceId = ''" in tab_content
+    assert "<Page workspaceId={workspaceId} />" in tab_content
+
+    toolbar = (folder / "MainPageToolbar.tsx").read_text(encoding="utf-8")
+    assert "SETTINGS_TAB_ID = 'skipo:settings'" in toolbar
+
+    main_tabs = (folder / "MainTabs.tsx").read_text(encoding="utf-8")
+    assert "workspaceId" in main_tabs
+    assert "<MainTabContent id={activeTab} workspaceId={workspaceId} />" in main_tabs
+    assert "SETTINGS_TAB_ID" in main_tabs
+    assert "onSwitchWorkspace" in main_tabs
+
+    main_page = (folder / "page.tsx").read_text(encoding="utf-8")
+    assert "<header" not in main_page
+    assert "disableBottomStrip={immersive}" in main_page
+    assert "bottomStripProps" in main_page
+    assert "workspaceId={activeWorkspace?.id ?? ''}" in main_page
+
+    settings_page = (REPO / "scaffolds/vite/src/frontend/pages/settings/page.tsx").read_text(encoding="utf-8")
+    assert "onSwitchWorkspace" in settings_page
+    assert "Switch workspace" in settings_page
+
