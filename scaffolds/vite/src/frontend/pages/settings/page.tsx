@@ -1,9 +1,16 @@
 'use client';
 
-import { BaseBadge, ThemeSettingsSection } from '@ultrst-armada/floks/ui';
+import { BaseBadge, BaseButton, BaseTooltip, ThemeSettingsSection } from '@ultrst-armada/floks/ui';
+import { Boxes } from 'lucide-react';
 import AccountsTab from './tabs/accounts/page.js';
 
-export default function SettingsPage({ activeWorkspaceName }: { activeWorkspaceName?: string }) {
+export default function SettingsPage({
+  activeWorkspaceName,
+  onSwitchWorkspace,
+}: {
+  activeWorkspaceName?: string;
+  onSwitchWorkspace?: () => void;
+}) {
   return (
     <section
       aria-label="Application settings"
@@ -35,9 +42,25 @@ export default function SettingsPage({ activeWorkspaceName }: { activeWorkspaceN
             Manage appearance themes and connected workspace storage accounts.
           </p>
         </div>
-        {activeWorkspaceName && (
-          <BaseBadge variant="neutral">Workspace: {activeWorkspaceName}</BaseBadge>
-        )}
+        <div style={{ display: 'flex', alignItems: 'center', gap: 8 }}>
+          {activeWorkspaceName && (
+            <BaseBadge variant="neutral">Workspace: {activeWorkspaceName}</BaseBadge>
+          )}
+          {onSwitchWorkspace && (
+            <BaseTooltip content={activeWorkspaceName ? `SWITCH WORKSPACE (${activeWorkspaceName})` : 'SWITCH WORKSPACE'}>
+              <BaseButton
+                type="button"
+                size="sm"
+                variant="secondary"
+                label="Switch workspace"
+                aria-label="Switch workspace"
+                icon={<Boxes size={14} />}
+                onClick={onSwitchWorkspace}
+                style={{ width: 28, height: 28, padding: 0, display: 'inline-flex', alignItems: 'center', justifyContent: 'center' }}
+              />
+            </BaseTooltip>
+          )}
+        </div>
       </header>
       <ThemeSettingsSection />
       <AccountsTab />
