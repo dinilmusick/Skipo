@@ -1,6 +1,6 @@
 {
   "name": "skipo",
-  "version": "1.4.2",
+  "version": "1.4.3",
   "private": true,
   "type": "module",
   "description": "Skipo \u2014 deterministic application builder, installer and composition engine.",
