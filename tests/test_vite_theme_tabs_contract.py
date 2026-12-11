@@ -49,7 +49,7 @@ def test_one_component_per_file_preserves_registry_api():
         content = (folder / f"{component}.tsx").read_text(encoding="utf-8")
         assert len(re.findall(r"\bexport function [A-Z]", content)) == 1
         assert f"export function {component}(" in content
-        assert "from './tabRegistry.js'\" in content
+        assert "from './tabRegistry.js'" in content
 
 
 def test_main_page_single_tab_system_workspace_prop_and_tab_order():
