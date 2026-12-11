@@ -1,10 +1,9 @@
 'use client';
 
 import { createElement, Suspense, useEffect, useState, type ComponentProps, type ComponentType } from 'react';
-import { AppShell, BaseButton, BaseTooltip, BottomStrip, useBottomStrip, type WorkspaceRecord } from '@ultrst-armada/floks/ui';
-import { Boxes, Maximize2, Minimize2, Network, Settings, LayoutGrid } from 'lucide-react';
+import { AppShell, BaseButton, BaseTooltip, useBottomStrip, type WorkspaceRecord } from '@ultrst-armada/floks/ui';
+import { Maximize2, Minimize2, Network, LayoutGrid } from 'lucide-react';
 import MainTabs from './MainTabs.js';
-import SettingsPage from '../settings/page.js';
 import { bindAuthorizedAgentChat, type AgentChatBinding, type ScopedAgentChatHost } from './agentChatHost.js';
 import { bindAuthorizedGraph, type ScopedGraphHost } from './universalGraphHost.js';
 
@@ -71,48 +70,35 @@ export interface MainPageProps {
 
 /** Managed AppShell: opening a graph is navigation, never execution. */
 export default function MainPage({isGuest, principalId, activeWorkspace, onSwitchWorkspace, agentChat, graph}: MainPageProps) {
-  const [mode, setMode] = useState<'tabs' | 'graph' | 'settings'>('tabs');
+  const [showGraph, setShowGraph] = useState(false);
   const [immersive, setImmersive] = useState(false);
   const context = {principalId, workspaceId: activeWorkspace?.id, isGuest};
   const authorizedChat = bindAuthorizedAgentChat(agentChat, context);
   const authorizedGraph = bindAuthorizedGraph(graph, context);
-  const shownMode = mode === 'graph' && !authorizedGraph ? 'tabs' : mode;
+  const graphActive = showGraph && Boolean(authorizedGraph);
 
-  const header = immersive ? undefined : (
-    <header style={{display: 'flex', gap: 8, justifyContent: 'flex-end', alignItems: 'center', padding: '6px 12px', borderBottom: '1px solid var(--skipo-border-color, #333)'}}>
-      {onSwitchWorkspace && (
-        <BaseTooltip content={activeWorkspace ? `SWITCH WORKSPACE (${activeWorkspace.title})` : 'SWITCH WORKSPACE'}>
-          <BaseButton type="button" size="sm" variant="ghost" aria-label="Switch workspace" onClick={onSwitchWorkspace} style={{ width: 28, height: 28, padding: 0, display: 'inline-flex', alignItems: 'center', justifyContent: 'center' }}>
-            <Boxes size={14} />
-          </BaseButton>
-        </BaseTooltip>
-      )}
-      {authorizedGraph && (
-        <BaseTooltip content={shownMode === 'graph' ? 'BACK TO TABS' : 'OPEN GRAPH'}>
-          <BaseButton type="button" size="sm" variant={shownMode === 'graph' ? 'accent' : 'ghost'} aria-label={shownMode === 'graph' ? 'Back to tabs' : 'Graph'} onClick={() => setMode(current => current === 'graph' ? 'tabs' : 'graph')} style={{ width: 28, height: 28, padding: 0, display: 'inline-flex', alignItems: 'center', justifyContent: 'center' }}>
-            {shownMode === 'graph' ? <LayoutGrid size={14} /> : <Network size={14} />}
-          </BaseButton>
-        </BaseTooltip>
-      )}
-      <BaseTooltip content={shownMode === 'settings' ? 'BACK TO WORKSPACE' : 'SETTINGS'}>
-        <BaseButton type="button" size="sm" variant={shownMode === 'settings' ? 'accent' : 'ghost'} aria-label={shownMode === 'settings' ? 'Back to workspace' : 'Settings'} onClick={() => setMode(current => current === 'settings' ? 'tabs' : 'settings')} style={{ width: 28, height: 28, padding: 0, display: 'inline-flex', alignItems: 'center', justifyContent: 'center' }}>
-          <Settings size={14} />
-        </BaseButton>
-      </BaseTooltip>
-      <BaseTooltip content="ENTER IMMERSIVE MODE">
-        <BaseButton type="button" size="sm" variant="ghost" aria-label="Enter immersive mode" data-skipo-immersive-toggle="true" onClick={() => setImmersive(true)} style={{ width: 28, height: 28, padding: 0, display: 'inline-flex', alignItems: 'center', justifyContent: 'center' }}>
-          <Maximize2 size={14} />
-        </BaseButton>
-      </BaseTooltip>
-    </header>
-  );
+  const toolbarActions = authorizedGraph ? (
+    <BaseTooltip content={graphActive ? 'BACK TO TABS' : 'OPEN GRAPH'}>
+      <BaseButton type="button" size="sm" variant={graphActive ? 'accent' : 'ghost'} aria-label={graphActive ? 'Back to tabs' : 'Graph'} onClick={() => setShowGraph(current => !current)} style={{ width: 28, height: 28, padding: 0, display: 'inline-flex', alignItems: 'center', justifyContent: 'center' }}>
+        {graphActive ? <LayoutGrid size={14} /> : <Network size={14} />}
+      </BaseButton>
+    </BaseTooltip>
+  ) : undefined;
 
   return (
     <UniversalAppShell
       data-skipo-main-page="true"
       data-immersive={immersive}
-      header={header}
-      footer={immersive ? undefined : <BottomStrip />}
+      disableBottomStrip={immersive}
+      bottomStripProps={immersive ? undefined : {
+        rightSlot: (
+          <BaseTooltip content="ENTER IMMERSIVE MODE">
+            <BaseButton type="button" size="sm" variant="ghost" aria-label="Enter immersive mode" data-skipo-immersive-toggle="true" onClick={() => setImmersive(true)} style={{ width: 22, height: 22, padding: 0, display: 'inline-flex', alignItems: 'center', justifyContent: 'center' }}>
+              <Maximize2 size={13} />
+            </BaseButton>
+          </BaseTooltip>
+        ),
+      }}
       agentChat={authorizedChat}
     >
       <GlobalInspectionTextBridge />
@@ -125,19 +111,25 @@ export default function MainPage({isGuest, principalId, activeWorkspace, onSwitc
           </BaseTooltip>
         </div>
       )}
-      {shownMode === 'settings'
-        ? <SettingsPage activeWorkspaceName={activeWorkspace?.title || (isGuest ? 'Guest' : undefined)} />
-        : shownMode === 'graph' && authorizedGraph
-          ? <Suspense fallback={<p role="status">Loading authorized graph…</p>}>
-              {createElement(authorizedGraph.GraphComponent, {
-                key: authorizedGraph.scopeKey,
-                scopeKey: authorizedGraph.scopeKey,
-                workspaceId: activeWorkspace!.id,
-                runtime: authorizedGraph.runtime,
-                nodeDefinitions: authorizedGraph.nodeDefinitions ?? [],
-              })}
-            </Suspense>
-          : <MainTabs />}
+      <MainTabs
+        workspaceId={activeWorkspace?.id ?? ''}
+        activeWorkspaceName={activeWorkspace?.title || (isGuest ? 'Guest' : undefined)}
+        onSwitchWorkspace={onSwitchWorkspace}
+        immersive={immersive}
+        toolbarActions={toolbarActions}
+        onSelectTab={() => setShowGraph(false)}
+        overrideContent={graphActive && authorizedGraph ? (
+          <Suspense fallback={<p role="status">Loading authorized graph…</p>}>
+            {createElement(authorizedGraph.GraphComponent, {
+              key: authorizedGraph.scopeKey,
+              scopeKey: authorizedGraph.scopeKey,
+              workspaceId: activeWorkspace!.id,
+              runtime: authorizedGraph.runtime,
+              nodeDefinitions: authorizedGraph.nodeDefinitions ?? [],
+            })}
+          </Suspense>
+        ) : undefined}
+      />
     </UniversalAppShell>
   );
 }
