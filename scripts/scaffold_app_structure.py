@@ -377,34 +377,26 @@ export async function luthFetch(input: RequestInfo | URL, init: RequestInit = {}
             "export { WorkspaceTilesMenu } from '@ultrst-armada/floks/ui';\n"
         ),
         pages_root / "main" / "page.tsx": """import React, { useState } from 'react';
-import { AppShell, BaseButton, BaseTooltip, BottomStrip, GlobalInspectionTextBridge } from '@ultrst-armada/floks/ui';
-import { Maximize2, Minimize2, Settings } from 'lucide-react';
+import { AppShell, BaseButton, BaseTooltip, GlobalInspectionTextBridge } from '@ultrst-armada/floks/ui';
+import { Maximize2, Minimize2 } from 'lucide-react';
 import { ModuleUIHost } from '../../components/module-ui/ModuleUIHost.js';
 
 export function MainPage({ children }: { children?: React.ReactNode }) {
   const [immersive, setImmersive] = useState(false);
-  const [settingsOpen, setSettingsOpen] = useState(false);
   return (
     <AppShell
       data-skipo-main-page="true"
       data-immersive={immersive}
-      header={
-        immersive ? undefined : (
-          <header style={{ display: 'flex', gap: 8, justifyContent: 'flex-end', alignItems: 'center', padding: '6px 12px', borderBottom: '1px solid var(--skipo-border-color)' }}>
-            <BaseTooltip content={settingsOpen ? 'CLOSE SETTINGS' : 'SETTINGS'}>
-              <BaseButton type="button" size="sm" variant={settingsOpen ? 'accent' : 'ghost'} aria-label="Settings" onClick={() => setSettingsOpen((value) => !value)}>
-                <Settings size={14} />
-              </BaseButton>
-            </BaseTooltip>
-            <BaseTooltip content="ENTER IMMERSIVE MODE">
-              <BaseButton type="button" size="sm" variant="ghost" aria-label="Enter immersive mode" data-skipo-immersive-toggle="true" onClick={() => setImmersive(true)}>
-                <Maximize2 size={14} />
-              </BaseButton>
-            </BaseTooltip>
-          </header>
-        )
-      }
-      footer={immersive ? undefined : <BottomStrip />}
+      disableBottomStrip={immersive}
+      bottomStripProps={{
+        rightSlot: (
+          <BaseTooltip content="ENTER IMMERSIVE MODE">
+            <BaseButton type="button" size="sm" variant="ghost" aria-label="Enter immersive mode" data-skipo-immersive-toggle="true" onClick={() => setImmersive(true)}>
+              <Maximize2 size={14} />
+            </BaseButton>
+          </BaseTooltip>
+        ),
+      }}
     >
       <GlobalInspectionTextBridge />
       {immersive && (
@@ -416,7 +408,7 @@ export function MainPage({ children }: { children?: React.ReactNode }) {
           </BaseTooltip>
         </div>
       )}
-      {settingsOpen ? <div>Settings</div> : children}
+      {children}
       <ModuleUIHost />
     </AppShell>
   );
