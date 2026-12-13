@@ -168,6 +168,63 @@ class GraphApplicationContractTests(unittest.TestCase):
         result = validate(self.root)
         self.assertTrue(result.passed, [v.message for v in result.violations])
 
+    def test_floks_on_selection_change_array_from_is_rejected(self):
+        comp = self.root / "src/frontend/pages/main/tabs/Garden/GardenGraph/GardenGraph.tsx"
+        comp.write_text(
+            "import { FrnlEditableNodeGraph } from '@ultrst-armada/floks';\n"
+            "export const GardenGraph = ({ graph }) => (\n"
+            "  <FrnlEditableNodeGraph\n"
+            "    nodes={graph.nodes}\n"
+            "    edges={graph.edges}\n"
+            "    selectedNodeIds={graph.selectedNodeIds}\n"
+            "    onSelectionChange={(ids) => graph.setSelectedNodeIds(Array.from(ids))}\n"
+            "  />\n"
+            ");\n"
+        )
+        result = validate(self.root)
+        self.assertFalse(result.passed)
+        self.assertIn("23.13-floks-selection-set-contract", {v.rule_id for v in result.violations})
+
+    def test_floks_on_selection_change_spread_is_rejected(self):
+        comp = self.root / "src/frontend/pages/main/tabs/Garden/GardenGraph/GardenGraph.tsx"
+        comp.write_text(
+            "export const GardenGraph = ({ graph }) => (\n"
+            "  <FrnlEditableNodeGraph nodes={[]} edges={[]} onSelectionChange={(ids) => graph.setSelectedNodeIds([...ids])} />\n"
+            ");\n"
+        )
+        result = validate(self.root)
+        self.assertFalse(result.passed)
+        self.assertIn("23.13-floks-selection-set-contract", {v.rule_id for v in result.violations})
+
+    def test_floks_selected_node_ids_array_and_type_escape_are_rejected(self):
+        comp = self.root / "src/frontend/pages/main/tabs/Garden/GardenGraph/GardenGraph.tsx"
+        comp.write_text(
+            "export const GardenGraph = ({ graph }) => (\n"
+            "  <NodeGraphCanvas nodes={[]} edges={[]} viewport={graph.vp} selectedNodeIds={['n1'] as any} />\n"
+            ");\n"
+        )
+        result = validate(self.root)
+        self.assertFalse(result.passed)
+        rule_ids = {v.rule_id for v in result.violations}
+        self.assertIn("23.13-floks-selection-set-contract", rule_ids)
+        self.assertIn("23.14-floks-selection-prop-type-escape", rule_ids)
+
+    def test_floks_valid_set_selection_contract_passes(self):
+        comp = self.root / "src/frontend/pages/main/tabs/Garden/GardenGraph/GardenGraph.tsx"
+        comp.write_text(
+            "import { FrnlEditableNodeGraph } from '@ultrst-armada/floks';\n"
+            "export const GardenGraph = ({ graph }) => (\n"
+            "  <FrnlEditableNodeGraph\n"
+            "    nodes={graph.nodes}\n"
+            "    edges={graph.edges}\n"
+            "    selectedNodeIds={graph.selectedNodeIds}\n"
+            "    onSelectionChange={(ids) => graph.setSelectedNodeIds(new Set(ids))}\n"
+            "  />\n"
+            ");\n"
+        )
+        result = validate(self.root)
+        self.assertTrue(result.passed, [v.message for v in result.violations])
+
 
 if __name__ == "__main__":
     unittest.main()
