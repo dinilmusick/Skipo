@@ -1,5 +1,5 @@
 #!/usr/bin/env python3
-"""Aspect 23: graph semantic/visual separation and tab/interface governance."""
+"""Aspect 23: graph semantic/visual separation, Floks prop contracts, and tab/interface governance."""
 
 from pathlib import Path
 import re
@@ -20,6 +20,13 @@ VISUAL_TOKENS = (
     ".svg", ".png", ".jpg", ".jpeg", ".webp", "assetRef", "visualAsset",
     "React", "jsx", "tsx", "<svg", "className", "style="
 )
+FLOKS_GRAPH_TAG_RE = re.compile(r"<\s*(?:FrnlEditableNodeGraph|NodeGraphCanvas)\b")
+SETTER_ARRAY_RE = re.compile(r"\bsetSelectedNodeIds\s*\(\s*(?:Array\.from\s*\(|\[)")
+TYPE_ESCAPE_RE = re.compile(r"\bas\s+any\b|\bas\s+unknown\s+as\b")
+ARRAY_EXPR_RE = re.compile(r"^\[|\bArray\.from\s*\(|\.(?:map|filter|slice)\s*\(|\bObject\.keys\s*\(")
+ARROW_PARAM_RE = re.compile(
+    r"^\s*(?:\(\s*([A-Za-z_$][\w$]*)|([A-Za-z_$][\w$]*))\s*(?::[^)=]+)?\)?\s*=>"
+)
 
 
 def _rel(root: Path, path: Path) -> str:
@@ -29,6 +36,143 @@ def _rel(root: Path, path: Path) -> str:
 def _imports(text: str):
     pattern = re.compile(r"""(?:import\s+.*?\s+from\s+|import\s*\(|require\s*\()\s*['"]([^'"]+)['"]""")
     return [m.group(1) for m in pattern.finditer(text)]
+
+
+def _extract_opening_tag(text: str, tag_start: int) -> str:
+    brace_depth = 0
+    quote = None
+    escaped = False
+    for i in range(tag_start + 1, len(text)):
+        ch = text[i]
+        if quote:
+            if escaped:
+                escaped = False
+            elif ch == "\\":
+                escaped = True
+            elif ch == quote:
+                quote = None
+            continue
+        if ch in ("'", '"', "`"):
+            quote = ch
+            continue
+        if ch == "{":
+            brace_depth += 1
+            continue
+        if ch == "}":
+            brace_depth = max(0, brace_depth - 1)
+            continue
+        if ch == ">" and brace_depth == 0:
+            return text[tag_start : i + 1]
+    return text[tag_start:]
+
+
+def _extract_jsx_prop_expression(tag_text: str, prop_name: str):
+    match = re.search(rf"\b{re.escape(prop_name)}\s*=\s*\{{", tag_text)
+    if not match:
+        return None
+    expr_start = match.end()
+    depth = 1
+    quote = None
+    escaped = False
+    for i in range(expr_start, len(tag_text)):
+        ch = tag_text[i]
+        if quote:
+            if escaped:
+                escaped = False
+            elif ch == "\\":
+                escaped = True
+            elif ch == quote:
+                quote = None
+            continue
+        if ch in ("'", '"', "`"):
+            quote = ch
+            continue
+        if ch == "{":
+            depth += 1
+        elif ch == "}":
+            depth -= 1
+            if depth == 0:
+                return tag_text[expr_start:i].strip(), match.start()
+    return None
+
+
+def _check_floks_graph_prop_contracts(root: Path, violations) -> int:
+    search_root = root / "src" / "frontend"
+    if not search_root.is_dir():
+        search_root = root / "src"
+    if not search_root.is_dir():
+        return 0
+
+    scanned = 0
+    for path in search_root.rglob("*"):
+        if not path.is_file() or path.suffix not in TS_EXTENSIONS:
+            continue
+        if any(part in {"node_modules", "dist", "build", ".git"} for part in path.parts):
+            continue
+        scanned += 1
+        text = path.read_text(encoding="utf-8", errors="ignore")
+        if "FrnlEditableNodeGraph" not in text and "NodeGraphCanvas" not in text:
+            continue
+
+        rel_path = _rel(root, path)
+        has_floks_graph = False
+        reported_selection_lines = set()
+
+        for match in FLOKS_GRAPH_TAG_RE.finditer(text):
+            has_floks_graph = True
+            tag_start = match.start()
+            tag_text = _extract_opening_tag(text, tag_start)
+
+            selected_prop = _extract_jsx_prop_expression(tag_text, "selectedNodeIds")
+            if selected_prop is not None:
+                expr, offset = selected_prop
+                line = text.count("\n", 0, tag_start + offset) + 1
+                if TYPE_ESCAPE_RE.search(expr):
+                    violations.append(Violation(
+                        "23.14-floks-selection-prop-type-escape", "error",
+                        f"Line {line}: Do not cast 'selectedNodeIds' with 'as any' or 'as unknown as ...' on Floks graph components.",
+                        rel_path,
+                    ))
+                if ARRAY_EXPR_RE.search(expr):
+                    reported_selection_lines.add(line)
+                    violations.append(Violation(
+                        "23.13-floks-selection-set-contract", "error",
+                        f"Line {line}: 'selectedNodeIds' on Floks graph components must be a Set<string>, not an Array.",
+                        rel_path,
+                    ))
+
+            on_change_prop = _extract_jsx_prop_expression(tag_text, "onSelectionChange")
+            if on_change_prop is not None:
+                expr, offset = on_change_prop
+                line = text.count("\n", 0, tag_start + offset) + 1
+                param_match = ARROW_PARAM_RE.match(expr)
+                param_name = (param_match.group(1) or param_match.group(2)) if param_match else None
+                if param_name:
+                    converts_array_from = bool(re.search(rf"\bArray\.from\s*\(\s*{re.escape(param_name)}\b", expr))
+                    converts_spread = bool(re.search(rf"\[\s*\.\.\.{re.escape(param_name)}\b", expr))
+                else:
+                    converts_array_from = bool(re.search(r"\bArray\.from\s*\(", expr))
+                    converts_spread = bool(re.search(r"\[\s*\.\.\.", expr))
+
+                if converts_array_from or converts_spread:
+                    reported_selection_lines.add(line)
+                    violations.append(Violation(
+                        "23.13-floks-selection-set-contract", "error",
+                        f"Line {line}: 'onSelectionChange' emits Set<string>; do not convert it into an Array via Array.from() or [...ids].",
+                        rel_path,
+                    ))
+
+        if has_floks_graph:
+            for setter_match in SETTER_ARRAY_RE.finditer(text):
+                line = text.count("\n", 0, setter_match.start()) + 1
+                if line not in reported_selection_lines:
+                    violations.append(Violation(
+                        "23.13-floks-selection-set-contract", "error",
+                        f"Line {line}: Do not pass an Array or Array.from(...) to setSelectedNodeIds in a Floks graph component; preserve Set<string>.",
+                        rel_path,
+                    ))
+
+    return scanned
 
 
 def _graph_domains(root: Path):
@@ -171,6 +315,8 @@ def validate_graph_application_contract(root_dir: Path) -> ChecklistResult:
     tabs = root / "src/frontend/pages/main/tabs"
     if tabs.is_dir():
         files_scanned += sum(1 for p in tabs.rglob("*") if p.suffix in TS_EXTENSIONS)
+
+    files_scanned += _check_floks_graph_prop_contracts(root, violations)
 
     errors = sum(v.severity == "error" for v in violations)
     return ChecklistResult(
