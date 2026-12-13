@@ -353,6 +353,13 @@ const shouldBuild = (name) =>
 
 console.log(`[skipo] Building Fetch application (target=${requestedTarget})`);
 
+const floksCheckPath = resolve(root, "node_modules/@ultrst-armada/floks/bin/floks-check.mjs");
+if (existsSync(floksCheckPath)) {
+  const floksResult = spawnSync("node", [floksCheckPath, "."], { cwd: root, stdio: "inherit" });
+  if (floksResult.error) throw floksResult.error;
+  if (floksResult.status !== 0) process.exit(floksResult.status || 1);
+}
+
 if (has("vite.config.ts") || has("vite.config.js") || has("index.html")) {
   run("bunx", ["vite", "build", "--outDir", "dist/client"]);
 }

@@ -28,6 +28,13 @@ function run(bin, args) {
   if (result.status !== 0) process.exit(result.status || 1);
 }
 
+const floksCheckPath = resolve(root, "node_modules/@ultrst-armada/floks/bin/floks-check.mjs");
+if (existsSync(floksCheckPath)) {
+  const floksResult = spawnSync("node", [floksCheckPath, "."], { cwd: root, stdio: "inherit" });
+  if (floksResult.error) throw floksResult.error;
+  if (floksResult.status !== 0) process.exit(floksResult.status || 1);
+}
+
 const legacyPath = resolve(root, "config/build/manifests", `${target === "all" ? "fullstack" : target}.json`);
 if (existsSync(legacyPath) && (target === "fullstack" || target === "api")) {
   const manifest = JSON.parse(readFileSync(legacyPath, "utf8"));

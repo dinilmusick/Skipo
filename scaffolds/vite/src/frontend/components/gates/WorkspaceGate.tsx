@@ -1,6 +1,7 @@
 'use client';
 
 import React, { useCallback, useEffect, useMemo, useState } from 'react';
+import { HardDrive } from 'lucide-react';
 import {
   WorkspaceTilesMenu,
   BaseButton,
@@ -44,7 +45,7 @@ function workspaceRecord(value: unknown): WorkspaceRecord {
 }
 
 function StorageSettingsAction({ onManageStorage }: { onManageStorage: () => void }) {
-  return <BaseButton type="button" onClick={onManageStorage}>Manage storage</BaseButton>;
+  return <BaseButton type="button" label="Manage storage" icon={<HardDrive size={14} />} onClick={onManageStorage} />;
 }
 
 /** Stateful application gate. Data always comes from verified Luth + Kloks routes. */
