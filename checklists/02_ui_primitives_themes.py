@@ -48,6 +48,13 @@ SELF_CLOSING_BUTTON_REGEX = re.compile(
     re.DOTALL | re.IGNORECASE,
 )
 ALLOW_TEXT_OVERRIDE_REGEX = re.compile(r'\ballowTextLabel(?:\s*=\s*\{\s*true\s*\}|(?=\s|$|/))')
+
+NODE_GRAPH_COMPONENT_REGEX = re.compile(r'<\s*(?:FrnlEditableNodeGraph|NodeGraphCanvas)\b')
+GRAPH_TOOLBAR_COMPONENT_REGEX = re.compile(r'<\s*GraphToolbar\b([^>]*)>', re.DOTALL)
+ALLOW_LEGACY_TOOLBAR_REGEX = re.compile(r"""\ballowLegacyFloatingToolbar(?:\s*=\s*(?:\{\s*true\s*\}|["']true["']))?(?=\s|/?>)""")
+FLOATING_GRAPH_OVERLAY_STYLE_REGEX = re.compile(r"""style\s*=\s*\{\{[^}]*position\s*:\s*['"](?:absolute|fixed)['"][^}]*\btop\s*:""", re.DOTALL)
+FLOATING_GRAPH_OVERLAY_TW_REGEX = re.compile(r"""className\s*=\s*['"][^'"]*\b(?:absolute|fixed)\b[^'"]*\btop-[^'"]*['"]""")
+EXTERNAL_NODE_CONTROL_REGEX = re.compile(r'<\s*MidiInputControls\b|Decrease\s+(?:selector|multiplexer)|Increase\s+(?:selector|multiplexer)')
 INLINE_STRING_EXPR_REGEX = re.compile(r'\{\s*(?:[^}<>]*\?\s*)?[\'"`]([A-Za-z0-9][^\'"`]{0,60})[\'"`]')
 ICON_TAG_REGEX = re.compile(r'<([A-Z][A-Za-z0-9]+)\b[^>]*(?:size=|className=|strokeWidth=|fill=)[^>]*\s*/?>')
 REDUNDANT_SYMBOL_REGEX = re.compile(r'(?:[\'"`]|>)\s*([★☆✓✔✕✖\+])\s+[A-Za-z0-9]')
@@ -157,6 +164,49 @@ def validate_ui_and_themes(root_dir: Path) -> ChecklistResult:
                             file_path=str(rel_path), line=line_no, snippet=b_body.strip().splitlines()[0][:100],
                             suggestion="Cap visible label to <=4 words. Use element description for extended guidance."
                         ))
+
+            for m in GRAPH_TOOLBAR_COMPONENT_REGEX.finditer(content):
+                attrs, line_no = m.group(1), content[:m.start()].count('\n') + 1
+                if ALLOW_LEGACY_TOOLBAR_REGEX.search(attrs):
+                    violations.append(Violation(
+                        rule_id="node-graph-floating-toolbar-override-warning", severity="warning",
+                        message="Deprecated <GraphToolbar allowLegacyFloatingToolbar> is used on a node graph. Move individual node controls into FrnlEditableNodeGraph renderNodeDetails.",
+                        file_path=str(rel_path), line=line_no, snippet=m.group(0).strip().splitlines()[0][:100],
+                        suggestion="Remove <GraphToolbar> and expose node controls in FrnlEditableNodeGraph's Node Details Panel via renderNodeDetails."
+                    ))
+                else:
+                    violations.append(Violation(
+                        rule_id="node-graph-floating-toolbar-forbidden", severity="error",
+                        message="Floating <GraphToolbar> is forbidden on node graphs. Individual node controls must live in the Node Details Panel (renderNodeDetails).",
+                        file_path=str(rel_path), line=line_no, snippet=m.group(0).strip().splitlines()[0][:100],
+                        suggestion="Remove <GraphToolbar> and render node-specific controls inside FrnlEditableNodeGraph's renderNodeDetails panel."
+                    ))
+
+            if NODE_GRAPH_COMPONENT_REGEX.search(content):
+                for m in FLOATING_GRAPH_OVERLAY_STYLE_REGEX.finditer(content):
+                    line_no = content[:m.start()].count('\n') + 1
+                    violations.append(Violation(
+                        rule_id="node-graph-floating-toolbar-forbidden", severity="error",
+                        message="Floating top overlay toolbar over a node graph is forbidden. Move node controls into the Node Details Panel (renderNodeDetails).",
+                        file_path=str(rel_path), line=line_no, snippet=m.group(0).strip().splitlines()[0][:100],
+                        suggestion="Remove top-left/top-right floating overlay toolbars over FrnlEditableNodeGraph and put individual node controls inside renderNodeDetails."
+                    ))
+                for m in FLOATING_GRAPH_OVERLAY_TW_REGEX.finditer(content):
+                    line_no = content[:m.start()].count('\n') + 1
+                    violations.append(Violation(
+                        rule_id="node-graph-floating-toolbar-forbidden", severity="error",
+                        message="Floating top overlay toolbar over a node graph is forbidden. Move node controls into the Node Details Panel (renderNodeDetails).",
+                        file_path=str(rel_path), line=line_no, snippet=m.group(0).strip().splitlines()[0][:100],
+                        suggestion="Remove top-left/top-right floating overlay toolbars over FrnlEditableNodeGraph and put individual node controls inside renderNodeDetails."
+                    ))
+                for m in EXTERNAL_NODE_CONTROL_REGEX.finditer(content):
+                    line_no = content[:m.start()].count('\n') + 1
+                    violations.append(Violation(
+                        rule_id="node-graph-external-controls-warning", severity="warning",
+                        message="Node-specific controls or MIDI device toolbars must not be placed on node graph toolbars.",
+                        file_path=str(rel_path), line=line_no, snippet=m.group(0).strip().splitlines()[0][:100],
+                        suggestion="Move individual node controls (selector, multiplexer, etc.) into FrnlEditableNodeGraph renderNodeDetails and keep MIDI device controls in the Sounds section."
+                    ))
 
         # Check hardcoded colors
         for line_idx, line in enumerate(lines, 1):
