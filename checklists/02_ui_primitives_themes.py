@@ -50,6 +50,13 @@ SELF_CLOSING_BUTTON_REGEX = re.compile(
 ALLOW_TEXT_OVERRIDE_REGEX = re.compile(r'\ballowTextLabel(?:\s*=\s*\{\s*true\s*\}|(?=\s|$|/))')
 
 NODE_GRAPH_COMPONENT_REGEX = re.compile(r'<\s*(?:FrnlEditableNodeGraph|NodeGraphCanvas)\b')
+NODE_GRAPH_TAG_REGEX = re.compile(
+    r'<\s*(?:FrnlEditableNodeGraph|NodeGraphCanvas)\b((?:"[^"]*"|\'[^\']*\'|\{[^{}]*\}|[^>"\'])*)/?>',
+    re.DOTALL,
+)
+DISABLE_VIEWPORT_PERSISTENCE_REGEX = re.compile(
+    r"""\bpersistViewport\s*=\s*(?:\{\s*false\s*\}|["']false["'])"""
+)
 GRAPH_TOOLBAR_COMPONENT_REGEX = re.compile(r'<\s*GraphToolbar\b([^>]*)>', re.DOTALL)
 ALLOW_LEGACY_TOOLBAR_REGEX = re.compile(r"""\ballowLegacyFloatingToolbar(?:\s*=\s*(?:\{\s*true\s*\}|["']true["']))?(?=\s|/?>)""")
 FLOATING_GRAPH_OVERLAY_STYLE_REGEX = re.compile(r"""style\s*=\s*\{\{[^}]*position\s*:\s*['"](?:absolute|fixed)['"][^}]*\btop\s*:""", re.DOTALL)
@@ -183,6 +190,15 @@ def validate_ui_and_themes(root_dir: Path) -> ChecklistResult:
                     ))
 
             if NODE_GRAPH_COMPONENT_REGEX.search(content):
+                for m in NODE_GRAPH_TAG_REGEX.finditer(content):
+                    attrs, line_no = m.group(1), content[:m.start()].count('\n') + 1
+                    if DISABLE_VIEWPORT_PERSISTENCE_REGEX.search(attrs):
+                        violations.append(Violation(
+                            rule_id="node-graph-viewport-persistence-override-warning", severity="warning",
+                            message="Node graph disables viewport persistence (persistViewport={false}). Floks node graphs must persist pan and zoom across nested graph navigation and tab switches by default.",
+                            file_path=str(rel_path), line=line_no, snippet=m.group(0).strip().splitlines()[0][:100],
+                            suggestion="Remove persistViewport={false} and provide a stable viewportPersistenceKey (or unique id) so zoom and pan persist across tab switches and nested graph traversal."
+                        ))
                 for m in FLOATING_GRAPH_OVERLAY_STYLE_REGEX.finditer(content):
                     line_no = content[:m.start()].count('\n') + 1
                     violations.append(Violation(
