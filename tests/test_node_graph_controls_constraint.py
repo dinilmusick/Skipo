@@ -90,3 +90,53 @@ export function GraphView({ nodes, edges }: any) {
     assert len(errors) >= 1
     assert len(warnings) >= 1
     assert not result.passed
+
+
+def test_viewport_persistence_override_emits_warning(tmp_path: Path) -> None:
+    _write_component(
+        tmp_path,
+        """
+import { FrnlEditableNodeGraph } from '@ultrst-armada/floks/canvas-ui';
+export function GraphView({ nodes, edges }: any) {
+  return (
+    <FrnlEditableNodeGraph
+      nodes={nodes}
+      edges={edges}
+      persistViewport={false}
+    />
+  );
+}
+""",
+    )
+    result = MODULE.validate_ui_and_themes(tmp_path)
+    warnings = [
+        v for v in result.violations
+        if v.rule_id == "node-graph-viewport-persistence-override-warning" and v.severity == "warning"
+    ]
+    assert len(warnings) == 1
+    assert result.passed
+
+
+def test_viewport_persistence_default_and_key_produce_no_warning(tmp_path: Path) -> None:
+    _write_component(
+        tmp_path,
+        """
+import { FrnlEditableNodeGraph } from '@ultrst-armada/floks/canvas-ui';
+export function GraphView({ nodes, edges }: any) {
+  return (
+    <FrnlEditableNodeGraph
+      nodes={nodes}
+      edges={edges}
+      viewportPersistenceKey="kone:song:1"
+    />
+  );
+}
+""",
+    )
+    result = MODULE.validate_ui_and_themes(tmp_path)
+    warnings = [
+        v for v in result.violations
+        if v.rule_id == "node-graph-viewport-persistence-override-warning"
+    ]
+    assert len(warnings) == 0
+    assert result.passed
